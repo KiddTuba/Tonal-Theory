@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Interactive tonal theory</title>
-<meta name="claude:search" content="A music theory toolbox and trainer for composers and students. Click any of 30 keys on a circle of fifths, name chords from notes, build chord banks and progressions, and read plain explanations of cadences and harmony. Includes a library of over 100 progressions (cadences, jazz, blues, bossa nova, gospel, soul, pop, classical, film) with a saved study list and notes, lessons, ear training, staff notation, MIDI and MusicXML export. Dark slate and sky blue interface.">
+<meta name="claude:search" content="A music theory toolbox and trainer for composers and students. Click any of 30 keys on a circle of fifths, explore all seven modes and dozens of other scales, name chords from notes, build chord banks and progressions, and read plain explanations of cadences and harmony. Includes a library of over 100 progressions (cadences, jazz, blues, bossa nova, gospel, soul, pop, classical, film) with a saved study list and notes, lessons, ear training, staff notation, MIDI and MusicXML export. Dark slate and sky blue interface.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600;700&display=swap">
 <style>
 :root{color-scheme:dark;--bg:#020617;--panel:#0f172a;--raise:#1e293b;--line:#334155;--ink:#f1f5f9;--soft:#cbd5e1;--mute:#94a3b8;--sky:#38bdf8;--em:#34d399;--T:#34d399;--PD:#38bdf8;--D:#fb7185;--A:#c4b5fd;--C:#fbbf24}
@@ -114,11 +114,14 @@ form .btn{flex:none;white-space:nowrap}
 .lnk{background:none;border:0;color:var(--sky);font-weight:600;min-height:32px;padding:0 2px;text-decoration:underline;text-underline-offset:3px;font-size:15px}
 .tray .wrap{flex-wrap:wrap}.tray .strip{flex:1 1 0}.crn{display:block;font-size:13px;line-height:1.1;text-align:left}.chip button{line-height:1.2;min-height:46px}
 body{padding-bottom:150px}@media(max-width:700px){.tray .strip{flex:1 0 100%}body{padding-bottom:210px}}
+.say{text-align:center;min-height:52px;margin-top:4px;font-size:17px}.staff g.hot path.nh{fill:#fde047}
+footer{margin-top:40px;color:var(--soft);font-size:15px;text-align:center}footer .wrap{border-top:1px solid var(--raise);padding-top:18px;padding-bottom:18px}
 </style>
 </head>
 <body>
 <header><div class="wrap"><h1>Interactive Tonal Theory</h1><div class="set"><label for="gkey">Key</label><select id="gkey"></select><label for="sound" class="sr">Sound</label><select id="sound"><option value="piano">Piano</option><option value="organ">Organ</option><option value="strings">Strings</option></select><label for="vol">Volume</label><input type="range" id="vol" min="0" max="100"></div><nav aria-label="Pages"></nav></div></header>
 <main><div class="wrap"></div></main>
+<footer><div class="wrap">From the Library of Christopher Alexander (ASCAP)</div></footer>
 <div class="tray" hidden></div>
 <div class="toast" id="toast" role="status"></div>
 <script>
@@ -165,21 +168,61 @@ const sigText = f => f === 0 ? 'no sharps or flats' : Math.abs(f) + (f > 0 ? ' s
 const sigNotes = f => f > 0 ? [6, 7, 8, 9, 10, 11, 12].slice(0, f) : [-2, -3, -4, -5, -6, -7, -8].slice(0, -f);
 
 /* ---------- scales, written as fifths from the tonic ---------- */
+// g is the menu group. p = [fifths from the parent's tonic up to this one, parent scale, which mode of it this is]
 const SCALES = {
-  major: { name: 'Major (Ionian)', o: [0, 2, 4, -1, 1, 3, 5], for: 'major', feel: 'Bright, settled, resolved. This is the yardstick for every other scale.' },
-  lydian: { name: 'Lydian', o: [0, 2, 4, 6, 1, 3, 5], for: 'major', feel: 'Major with a raised 4th. Dreamy and cinematic, because the 4th no longer pulls down to the 3rd.' },
-  mixolydian: { name: 'Mixolydian', o: [0, 2, 4, -1, 1, 3, -2], for: 'major', feel: 'Major with a lowered 7th. Bluesy and relaxed, because the leading tone is gone.' },
-  majpent: { name: 'Major pentatonic', o: [0, 2, 4, 1, 3], for: 'major', feel: 'Major without the 4th and 7th. No half steps, so nothing can clash. Great for first improvisations.' },
-  minor: { name: 'Natural minor (Aeolian)', o: [0, 2, -3, -1, 1, -4, -2], for: 'minor', feel: 'Dark and reflective. The 7th sits a whole step below home, so the pull home is gentle.' },
-  harmonic: { name: 'Harmonic minor', o: [0, 2, -3, -1, 1, -4, 5], for: 'minor', feel: 'Natural minor with a raised 7th. That one change builds a true leading tone and a major V chord.' },
-  melodic: { name: 'Melodic minor (ascending)', o: [0, 2, -3, -1, 1, 3, 5], for: 'minor', feel: 'Raises both 6 and 7 on the way up, so melodies climb home smoothly. Classical melodies usually use natural minor coming down.' },
-  dorian: { name: 'Dorian', o: [0, 2, -3, -1, 1, 3, -2], for: 'minor', feel: 'Minor with a raised 6th. Cool and hopeful, and the home of the major IV chord in a minor world.' },
-  phrygian: { name: 'Phrygian', o: [0, -5, -3, -1, 1, -4, -2], for: 'minor', feel: 'Minor with a lowered 2nd. Dark and Spanish flavored, because 2 leans hard on 1.' },
-  locrian: { name: 'Locrian', o: [0, -5, -3, -1, -6, -4, -2], for: 'minor', feel: 'Lowered 2nd and lowered 5th. Its home chord is diminished, so home itself is unstable.' },
-  minpent: { name: 'Minor pentatonic', o: [0, -3, -1, 1, -2], for: 'minor', feel: 'Five notes, no half steps. The backbone of rock and blues soloing.' },
-  blues: { name: 'Blues scale', o: [0, -3, -1, -6, 1, -2], for: 'minor', feel: 'Minor pentatonic plus the lowered 5th as a passing "blue note".' }
+  major: { g: 'modes', name: 'Ionian (major)', o: [0, 2, 4, -1, 1, 3, 5], for: 'major', feel: 'Bright, settled, resolved. This is the yardstick for every other scale.' },
+  dorian: { g: 'modes', name: 'Dorian', o: [0, 2, -3, -1, 1, 3, -2], for: 'minor', feel: 'Minor with a raised 6th. Cool and hopeful, and the home of the major IV chord in a minor world.' },
+  phrygian: { g: 'modes', name: 'Phrygian', o: [0, -5, -3, -1, 1, -4, -2], for: 'minor', feel: 'Minor with a lowered 2nd. Dark and Spanish flavored, because 2 leans hard on 1.' },
+  lydian: { g: 'modes', name: 'Lydian', o: [0, 2, 4, 6, 1, 3, 5], for: 'major', feel: 'Major with a raised 4th. Dreamy and cinematic, because the 4th no longer pulls down to the 3rd.' },
+  mixolydian: { g: 'modes', name: 'Mixolydian', o: [0, 2, 4, -1, 1, 3, -2], for: 'major', feel: 'Major with a lowered 7th. Bluesy and relaxed, because the leading tone is gone.' },
+  minor: { g: 'modes', name: 'Aeolian (natural minor)', o: [0, 2, -3, -1, 1, -4, -2], for: 'minor', feel: 'Dark and reflective. The 7th sits a whole step below home, so the pull home is gentle.' },
+  locrian: { g: 'modes', name: 'Locrian', o: [0, -5, -3, -1, -6, -4, -2], for: 'minor', feel: 'Lowered 2nd and lowered 5th. Its home chord is diminished, so home itself is unstable.' },
+
+  harmonic: { g: 'everyday', name: 'Harmonic minor', o: [0, 2, -3, -1, 1, -4, 5], for: 'minor', feel: 'Natural minor with a raised 7th. That one change builds a true leading tone and a major V chord.' },
+  melodic: { g: 'everyday', name: 'Melodic minor (ascending)', o: [0, 2, -3, -1, 1, 3, 5], for: 'minor', feel: 'Raises both 6 and 7 on the way up, so melodies climb home smoothly. Classical melodies usually use natural minor coming down. Jazz players use this form both ways.' },
+  majpent: { g: 'everyday', name: 'Major pentatonic', o: [0, 2, 4, 1, 3], for: 'major', feel: 'Major without the 4th and 7th. No half steps, so nothing can clash. Great for first improvisations.' },
+  minpent: { g: 'everyday', name: 'Minor pentatonic', o: [0, -3, -1, 1, -2], for: 'minor', feel: 'Five notes, no half steps. The backbone of rock and blues soloing.' },
+  blues: { g: 'everyday', name: 'Blues scale', o: [0, -3, -1, -6, 1, -2], for: 'minor', feel: 'Minor pentatonic plus the lowered 5th as a passing "blue note".' },
+  majblues: { g: 'everyday', name: 'Major blues scale', o: [0, 2, -3, 4, 1, 3], for: 'major', feel: 'Major pentatonic plus the lowered 3rd sliding up to the natural 3rd. Sweet, with a little dirt under its nails.' },
+  bebopdom: { g: 'everyday', name: 'Bebop dominant', o: [0, 2, 4, -1, 1, 3, -2, 5], for: 'major', feel: 'Mixolydian with both 7ths. The extra note keeps chord tones on the beat when you run eighth notes downward from the root.' },
+  bebopmaj: { g: 'everyday', name: 'Bebop major', o: [0, 2, 4, -1, 1, 8, 3, 5], for: 'major', feel: 'Major with a passing note between 5 and 6. Steady eighth notes keep landing on the notes of a major 6th chord.' },
+
+  dorb2: { g: 'melodic', name: 'Dorian ♭2', o: [0, -5, -3, -1, 1, 3, -2], for: 'minor', p: [2, 'melodic minor', '2nd'], feel: 'Phrygian darkness at the bottom, Dorian light at the top. Jazz players use it over a suspended dominant with a flat 9.' },
+  lydaug: { g: 'melodic', name: 'Lydian augmented', o: [0, 2, 4, 6, 8, 3, 5], for: 'major', p: [-3, 'melodic minor', '3rd'], feel: 'Lydian stretched further by a raised 5th. Weightless and glowing. It fits a major 7th chord with a sharp 5.' },
+  lyddom: { g: 'melodic', name: 'Lydian dominant', o: [0, 2, 4, 6, 1, 3, -2], for: 'major', p: [-1, 'melodic minor', '4th'], feel: 'Major with a raised 4th and lowered 7th. It is the usual choice for a 7♯11 chord and for tritone substitutes. It sits close to the natural overtone series.' },
+  mixb6: { g: 'melodic', name: 'Mixolydian ♭6', o: [0, 2, 4, -1, 1, -4, -2], for: 'major', p: [1, 'melodic minor', '5th'], feel: 'Major on the bottom half, minor on the top half. Bittersweet, and a natural fit for a V chord heading to minor.' },
+  locnat2: { g: 'melodic', name: 'Locrian natural 2', o: [0, 2, -3, -1, -6, -4, -2], for: 'minor', p: [3, 'melodic minor', '6th'], feel: 'Locrian with a friendlier 2nd. Many jazz players prefer it over half diminished chords because the 9th sounds sweet.' },
+  altered: { g: 'melodic', name: 'Altered scale', o: [0, -5, -3, -8, -6, -4, -2], for: 'minor', p: [5, 'melodic minor', '7th'], feel: 'Every note that can be bent is bent. The lowered 4th sounds like a major 3rd, so it fits an altered V7 chord with maximum pull.' },
+
+  locnat6: { g: 'harmonic', name: 'Locrian natural 6', o: [0, -5, -3, -1, -6, 3, -2], for: 'minor', p: [2, 'harmonic minor', '2nd'], feel: 'Locrian with one ray of light in the 6th. It belongs over the iiø7 chord in a minor key.' },
+  ionaug: { g: 'harmonic', name: 'Ionian ♯5', o: [0, 2, 4, -1, 8, 3, 5], for: 'major', p: [-3, 'harmonic minor', '3rd'], feel: 'Major with a raised 5th that keeps leaning toward 6. Hopeful but unsteady.' },
+  dorsh4: { g: 'harmonic', name: 'Dorian ♯4', o: [0, 2, -3, 6, 1, 3, -2], for: 'minor', p: [-1, 'harmonic minor', '4th'], feel: 'Dorian with a raised 4th and a wide step in the middle. Also called Ukrainian Dorian, and heard in klezmer and Eastern European music.' },
+  phrdom: { g: 'harmonic', name: 'Phrygian dominant', o: [0, -5, 4, -1, 1, -4, -2], for: 'major', p: [1, 'harmonic minor', '5th'], feel: 'Phrygian with a major 3rd. The leap from ♭2 to 3 is the sound of flamenco, and close relatives appear in klezmer and in Middle Eastern music.' },
+  lydsh2: { g: 'harmonic', name: 'Lydian ♯2', o: [0, 9, 4, 6, 1, 3, 5], for: 'major', p: [-4, 'harmonic minor', '6th'], feel: 'Lydian with a raised 2nd pressing up against the 3rd. Major and minor 3rd seem to sound together.' },
+  suploc: { g: 'harmonic', name: 'Altered ♭♭7', o: [0, -5, -3, -8, -6, -4, -9], for: 'minor', p: [5, 'harmonic minor', '7th'], feel: 'Built on the leading tone of harmonic minor. Its home chord is a fully diminished 7th, so everything wants to leave.' },
+
+  whole: { g: 'symmetric', name: 'Whole tone', o: [0, 2, 4, 6, 8, -2], for: 'major', feel: 'Six equal whole steps. With no half steps there is no pull anywhere, so it floats like a dream sequence. Debussy loved it. Only two versions of it exist.' },
+  dimwh: { g: 'symmetric', name: 'Diminished (whole, half)', o: [0, 2, -3, -1, -6, -4, 3, 5], for: 'minor', feel: 'Whole step, half step, all the way around. It fits a diminished 7th chord, and it repeats every minor 3rd, so only three versions exist.' },
+  dimhw: { g: 'symmetric', name: 'Diminished (half, whole)', o: [0, -5, -3, 4, 6, 1, 3, -2], for: 'major', feel: 'The same scale started on the half step. Use it over a dominant 13th with a flat 9. Also called the octatonic scale, a favorite color of Stravinsky and Bartók.' },
+  augm: { g: 'symmetric', name: 'Augmented', o: [0, 9, 4, 1, -4, 5], for: 'major', feel: 'Minor 3rd, half step, over and over. It holds major triads on three homes a major 3rd apart, the same three as Coltrane changes.' },
+  tritone: { g: 'symmetric', name: 'Tritone scale', o: [0, -5, 4, -6, 1, -2], for: 'major', feel: 'Two major triads a tritone apart, folded together. It spells a dominant chord and its tritone substitute at the same time.' },
+  mess3: { g: 'symmetric', name: "Messiaen's third mode", o: [0, 2, -3, 4, 6, 1, -4, -2, 5], for: 'major', feel: 'Nine notes in three identical groups: whole step, half step, half step. Olivier Messiaen called such scales modes of limited transposition. This one has only four versions.' },
+
+  harmaj: { g: 'world', name: 'Harmonic major', o: [0, 2, 4, -1, 1, -4, 5], for: 'major', feel: 'Major with a lowered 6th. It holds both a bright I chord and a sighing minor iv.' },
+  dblharm: { g: 'world', name: 'Double harmonic major', o: [0, -5, 4, -1, 1, -4, 5], for: 'major', feel: 'Two wide steps framed by half steps, a mirror image of itself. Also called the Byzantine scale. It resembles the Arabic maqam Hijaz Kar.' },
+  hungmin: { g: 'world', name: 'Hungarian minor', o: [0, 2, -3, 6, 1, -4, 5], for: 'minor', feel: 'Harmonic minor with a raised 4th. Two notes lean on 5 from both sides, so it smolders. Linked with Romani styles that Liszt drew on.' },
+  neapmin: { g: 'world', name: 'Neapolitan minor', o: [0, -5, -3, -1, 1, -4, 5], for: 'minor', feel: 'Harmonic minor with a lowered 2nd, so half steps close in on home from both sides.' },
+  neapmaj: { g: 'world', name: 'Neapolitan major', o: [0, -5, -3, -1, 1, 3, 5], for: 'minor', feel: 'Melodic minor with a lowered 2nd. Despite the name, its 3rd is minor.' },
+  persian: { g: 'world', name: 'Persian scale', o: [0, -5, 4, -1, -6, -4, 5], for: 'major', feel: 'Double harmonic major with a lowered 5th. This is a Western theory name. Traditional Persian music uses its own system, with intervals a piano cannot play.' },
+  enigma: { g: 'world', name: 'Enigmatic scale', o: [0, -5, 4, 6, 8, 10, 5], for: 'major', feel: 'A puzzle scale that Verdi set in his Ave Maria. A half step, a wide leap, a run of whole steps, then two half steps to finish.' },
+  prom: { g: 'world', name: 'Prometheus scale', o: [0, 2, 4, 6, 3, -2], for: 'major', feel: 'Six notes drawn from the mystic chord in Scriabin\'s Prometheus. Almost whole tone, but one note is out of line.' },
+  hira: { g: 'world', name: 'Hirajoshi', o: [0, 2, -3, 1, -4], for: 'minor', feel: 'A five note scale named for a Japanese koto tuning. The half steps beside wide gaps give it a still, spacious sadness.' },
+  insc: { g: 'world', name: 'In scale (miyako bushi)', o: [0, -5, -1, 1, -4], for: 'minor', feel: 'A Japanese five note scale with half steps above 1 and 5. Familiar from koto music and the song Sakura.' }
 };
-const scaleNotes = (key, sid) => (SCALES[sid] || SCALES[key.mode]).o.map(o => key.tonic + o);
+const SCALE_GROUPS = [['modes', 'The seven modes'], ['everyday', 'Everyday scales'], ['melodic', 'Modes of melodic minor'], ['harmonic', 'Modes of harmonic minor'], ['symmetric', 'Symmetric scales'], ['world', 'World and composer scales']];
+// How far each of the seven modes sits from its parent major key, in fifths
+const MODES = [['major', 'Ionian', 0], ['dorian', 'Dorian', 2], ['phrygian', 'Phrygian', 4], ['lydian', 'Lydian', -1], ['mixolydian', 'Mixolydian', 1], ['minor', 'Aeolian', 3], ['locrian', 'Locrian', 5]];
+const scaleNotes = (key, sid) => (SCALES[sid] || SCALES[key.mode]).o.map(o => tame(key.tonic + o));
 
 /* ---------- intervals ---------- */
 const ORD = ['unison', '2nd', '3rd', '4th', '5th', '6th', '7th'];
@@ -1225,7 +1268,21 @@ const LESSONS = [
 <p>Slow songs often use a 12/8 feel, with three pulses inside every beat. [[style|gospel:C E7/G# Am7 F/G|Hear 12/8]] Shout music, also called a praise break, is quick and danced to, and its chords are simple so the rhythm section can fly. [[lib|Shout music (I7 IV7)|Shout music]] [[lib|Altar call pedal|Altar call pedal]]</p>
 <h3>Practice plan</h3>
 <ol><li>Pick one hymn and play it exactly as printed.</li><li>Mark every place where the harmony moves to 4 or 6.</li><li>Put a 5 1 4 or a 7 3 6 in front of one of them.</li><li>Sing the melody over it. If the words still lead, keep it.</li></ol>`,
-    quiz: [['A 7 3 6 leads to which chord in the key of C?', ['F', 'Am', 'Em'], 1, 'The 6 in C is A minor. 7 and 3 are B and E, a minor ii V of A minor.'], ['What do 2 5 1, 5 1 4 and 7 3 6 have in common?', ['They all end at home', 'They are all a ii V I aimed at some chord', 'They all use diminished 7ths'], 1, 'The bass falls by fifths twice in each one. Only the target changes.']] }
+    quiz: [['A 7 3 6 leads to which chord in the key of C?', ['F', 'Am', 'Em'], 1, 'The 6 in C is A minor. 7 and 3 are B and E, a minor ii V of A minor.'], ['What do 2 5 1, 5 1 4 and 7 3 6 have in common?', ['They all end at home', 'They are all a ii V I aimed at some chord', 'They all use diminished 7ths'], 1, 'The bass falls by fifths twice in each one. Only the target changes.']] },
+  { group: 'Styles', title: 'Beyond the seven modes', body: `
+<p>The seven modes all come from one parent, the major scale. Give the same treatment to a <b>different</b> parent and you get new families.</p>
+<h3>Modes of melodic minor</h3>
+<p>Start melodic minor on each of its seven notes. Jazz players use these all the time, and they pair each one with a chord.</p>
+<ul><li><b>Lydian dominant</b> goes with a 7♯11 chord. [[keys|CM:lyddom|C Lydian dominant]]</li><li><b>Locrian natural 2</b> goes with a half diminished chord. [[keys|Cm:locnat2|C Locrian natural 2]]</li><li><b>Altered</b> goes with a V7 that is ready to explode. [[keys|Cm:altered|C altered]]</li></ul>
+<h3>Modes of harmonic minor</h3>
+<p>The wide step between ♭6 and 7 travels to a new place in each mode, and that gap is what your ear grabs. The best known is <b>Phrygian dominant</b>, the 5th mode. [[keys|CM:phrdom|C Phrygian dominant]]</p>
+<h3>Symmetric scales</h3>
+<p>These repeat one small pattern until they reach the octave. Because every part looks the same, no note feels like home. Composers use them for dreams, magic and dread. [[keys|CM:whole|C whole tone]] [[keys|Cm:dimwh|C diminished]] [[keys|CM:augm|C augmented]]</p>
+<h3>World and composer scales</h3>
+<p>Many traditions have their own scales and their own ideas about how to use them. A piano version only borrows the notes. The tuning, the ornaments and the melodic habits belong to the tradition, so listen to musicians from it before you write in that style. [[keys|Cm:hungmin|C Hungarian minor]] [[keys|Cm:hira|C Hirajoshi]]</p>
+<h3>How to learn a strange scale</h3>
+<ol><li>Hold the home note low and sing the scale slowly against it.</li><li>Find the one or two notes that make it different and linger there.</li><li>Build a chord from it and improvise with four notes, not all seven.</li></ol>`,
+    quiz: [['Lydian dominant is which mode of melodic minor?', ['The 4th', 'The 5th', 'The 7th'], 0, 'C Lydian dominant has the same notes as G melodic minor, and C is the 4th note of that scale.'], ['Why does the whole tone scale have no strong home?', ['It has too many notes', 'All of its steps are the same size, so no note stands out', 'It has no major 3rd'], 1, 'With no half steps there is no leading tone, and every note has identical surroundings.']] }
 ];
 
 /* ============================================================
@@ -1236,7 +1293,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 const VIEWS = [['keys', 'Keys'], ['lab', 'Chord lab'], ['progressions', 'Progressions'], ['library', 'Library'], ['learn', 'Learn'], ['practice', 'Practice']];
 const C_ = keyById('CM');
 const starter = () => [{ id: 1, name: 'Verse', key: 'CM', chords: ['C', 'Am7', 'Dm7', 'G7'].map(parseSymbol) }, { id: 2, name: 'Chorus', key: 'CM', chords: ['F', 'G', 'C/E', 'Fm', 'C'].map(parseSymbol) }];
-let S = { view: 'keys', key: 'CM', scale: 'major', sel: [0, 4], sev: false, chord: { ...parseSymbol('Am7') }, banks: starter(), ab: 1, form: [1, 2], pick: null, lib: 0, libKey: 'CM', q: '', lesson: 0, ans: {}, drill: 'quality', level: 1, stats: {}, typed: {}, selN: {}, tp: null, follow: true, favs: [], libTab: 'all', libGroup: '', tempo: 92, vol: 70, style: 'fit', sound: 'piano', loop: false };
+let S = { view: 'keys', key: 'CM', scale: 'major', sel: [0, 4], sev: false, chord: { ...parseSymbol('Am7') }, banks: starter(), ab: 1, form: [1, 2], pick: null, lib: 0, libKey: 'CM', q: '', lesson: 0, ans: {}, drill: 'quality', level: 1, stats: {}, typed: {}, selN: {}, tp: null, follow: true, favs: [], modeView: 'home', trace: false, pace: 'medium', updown: false, libTab: 'all', libGroup: '', tempo: 92, vol: 70, style: 'fit', sound: 'piano', loop: false };
 const UNDO = [];
 const store = { get() { try { return JSON.parse(localStorage.getItem('tonal-theory-2')); } catch (e) { return null; } }, set() { try { localStorage.setItem('tonal-theory-2', JSON.stringify(S)); } catch (e) { } } };
 const okChord = c => c && Array.isArray(c.notes) && c.notes.length && c.notes.every(Number.isInteger) && Number.isInteger(c.bass);
@@ -1298,7 +1355,7 @@ function tone(m, at, dur, vel = 1) {
   o.connect(f); f.connect(g); g.connect(OUT); o.start(at); o.stop(Math.max(at + .6, end) + .2);
   LIVE.push(o); o.onended = () => LIVE = LIVE.filter(x => x !== o);
 }
-const PLAY = { id: 0, on: false, i: -1, tag: '' };
+const PLAY = { id: 0, on: false, i: -1, tag: '', run: [], top: 0 };
 function stop() { PLAY.id++; PLAY.on = false; PLAY.i = -1; PLAY.tag = ''; for (const o of LIVE) try { o.stop(); } catch (e) { } LIVE = []; hot(); transport(); }
 // Where a comping pattern hits, in beats. Bossa runs over two bars, straight eighths. Swing and gospel use triplets.
 const HITS = { bossa: [0, 1, 2.5, 4.5, 6, 7], swing: [0, 1.667, 4, 5.667], gospel: [0, .667, 1.333, 2, 2.667, 3.333] };
@@ -1339,9 +1396,16 @@ const chordItems = (chs, key, style = S.style) => { const V = voiceAll(chs, key)
 const playChords = (chs, key, tag = 'x', loop, style = S.style) => playItems(chordItems(chs, key, style), tag, S.tempo, loop);
 const playOne = (c, key = K()) => playItems([{ ev: events(voiceAll([c], key)[0], 3, 'held'), beats: 3 }], 'one', 92);
 // notes climb from the first one, starting near middle C
+// Play a scale so that the circle and the staff can follow it
+function playRun(ns, tag) {
+  const up = climb(ns, 59), back = S.updown ? [...ns.keys()].reverse().slice(1) : [];
+  const seq = [...ns.map((n, i) => [n, up[i]]), ...back.map(i => [ns[i], up[i]])], bpm = { slow: 66, medium: 140, fast: 260 }[S.pace] || 140;
+  stop(); PLAY.run = seq.map(x => x[0]); PLAY.top = ns.length - 1;
+  playItems(seq.map(([, m], i) => ({ ev: [[m, 0, i === seq.length - 1 ? 2 : 1, 1.1]], beats: i === seq.length - 1 ? 2 : 1 })), tag, bpm);
+}
 function climb(ns, from = 57) { let last = from - 1; return ns.map(n => { let m = pcOf(n); while (m <= last) m += 12; last = m; return m; }); }
 const playNotes = (ns, together, tag = 'one') => { const m = climb(ns, 59); playItems(together ? [{ ev: m.map(x => [x, 0, 3, 1]), beats: 3 }] : m.map(x => ({ ev: [[x, 0, 1, 1.1]], beats: 1 })), tag, together ? 92 : 150); };
-function hot() { $$('.hot').forEach(e => e.classList.remove('hot')); paint(); if (PLAY.i >= 0) $$(`[data-tag="${PLAY.tag}"][data-step="${PLAY.i}"]`).forEach(e => e.classList.add('hot')); }
+function hot() { $$('.hot').forEach(e => e.classList.remove('hot')); paint(); if (PLAY.i >= 0) $$(`[data-tag="${PLAY.tag}"][data-step="${PLAY.tag === 'scale' && PLAY.i > PLAY.top ? 2 * PLAY.top - PLAY.i : PLAY.i}"]`).forEach(e => e.classList.add('hot')); }
 function transport() { $$('[data-play]').forEach(b => { b.textContent = PLAY.on && PLAY.tag === b.dataset.play ? 'Stop' : b.dataset.lab; }); }
 const playBtn = (tag, lab, act, cls = '') => `<button class="btn ${cls}" id="pl-${tag}-${act}" data-act="${act}" data-play="${tag}" data-lab="${lab}">${PLAY.on && PLAY.tag === tag ? 'Stop' : lab}</button>`;
 
@@ -1353,7 +1417,12 @@ const arcP = (r0, r1, a, b) => { const f = p => p.map(x => x.toFixed(1)).join(' 
 const outside = (key, pc) => tame(key.tonic + (key.mode === 'major' ? { 1: 7, 3: -3, 6: 6, 8: -4, 10: -2 } : { 1: -5, 4: 4, 6: 6, 9: 3, 11: 5, 2: 2, 3: -3, 5: -1, 7: 1, 8: -4, 10: -2 })[mod(pc - pcOf(key.tonic), 12)]);
 const spellIn = (key, sid, pc) => { const n = scaleNotes(key, sid).find(x => pcOf(x) === pc); if (n != null) return n; const d = scaleNotes(key).find(x => pcOf(x) === pc); return d != null ? d : outside(key, pc); };
 const twoNames = pc => { const a = []; for (let n = -6; n <= 10; n++) if (pcOf(n) === pc && Math.abs(accOf(n)) === 1 && !/[EB]♯|[FC]♭/.test(nm(n))) a.push(nm(n)); return a.length === 2 ? a.reverse() : [nm([-1, 0, 1, 2, 3, 4, 5].find(n => pcOf(n) === pc))]; };
-function circle({ key, sid, sel = [], keys = true, act = 'node', path = null, green = null, label = 'Circle of fifths' }) {
+function stepOf(a, b) {
+  let s = mod(pcOf(b) - pcOf(a), 12), down = s > 6; if (down) s = 12 - s;
+  const seats = Math.min(mod(b - a, 12), 12 - mod(b - a, 12));
+  return { s, down, seats, color: s === 1 ? '#fb7185' : s === 2 ? '#38bdf8' : '#fbbf24', name: s === 1 ? 'half step' : s === 2 ? 'whole step' : s === 3 ? 'step and a half' : `${s} half steps` };
+}
+function circle({ key, sid, sel = [], keys = true, act = 'node', path = null, green = null, trail = null, now = null, label = 'Circle of fifths' }) {
   let h = `<svg class="circle" viewBox="${keys ? '0 0 660 660' : '128 128 404 404'}" role="group" aria-label="${label}">`;
   const scale = key ? scaleNotes(key, sid) : [], inS = pc => scale.some(n => pcOf(n) === pc);
   if (keys) for (const k of KEYS) {
@@ -1368,16 +1437,21 @@ function circle({ key, sid, sel = [], keys = true, act = 'node', path = null, gr
   if (pts.length > 2) h += `<polygon points="${[...pts].sort((a, b) => idx(a.n) - idx(b.n)).map(x => x.p.map(v => v.toFixed(1)).join()).join(' ')}" fill="#38bdf8" fill-opacity=".14" stroke="#38bdf8" stroke-width="3" stroke-linejoin="round"/>`;
   if (pts.length === 2) h += `<line x1="${pts[0].p[0]}" y1="${pts[0].p[1]}" x2="${pts[1].p[0]}" y2="${pts[1].p[1]}" stroke="#38bdf8" stroke-width="5"/>`;
   if (path) for (let i = 1; i < path.length; i++) { const a = P(idx(path[i - 1])), b = P(idx(path[i])); if (idx(path[i - 1]) === idx(path[i])) continue; const L = Math.hypot(b[0] - a[0], b[1] - a[1]), u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], e = [b[0] - u[0] * 32, b[1] - u[1] * 32]; h += `<path d="M${a[0]} ${a[1]}L${e[0]} ${e[1]}" stroke="#7dd3fc" stroke-width="3" opacity="${.35 + .6 * i / path.length}"/><path d="M${e[0] + u[0] * 6} ${e[1] + u[1] * 6}L${e[0] - u[0] * 9 - u[1] * 7} ${e[1] - u[1] * 9 + u[0] * 7}L${e[0] - u[0] * 9 + u[1] * 7} ${e[1] - u[1] * 9 - u[0] * 7}Z" fill="#7dd3fc" opacity="${.35 + .6 * i / path.length}"/>`; }
+  // The route a scale takes from note to note: blue whole steps, coral half steps, yellow wider leaps
+  if (trail) for (let i = 1; i < trail.length; i++) {
+    const a = P(idx(trail[i - 1])), b = P(idx(trail[i])), s = stepOf(trail[i - 1], trail[i]), last = now != null && i === trail.length - 1;
+    h += `<line class="trail" x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${b[0].toFixed(1)}" y2="${b[1].toFixed(1)}" stroke="${s.color}" stroke-width="${last ? 8 : 4}" stroke-linecap="round" opacity="${last || now == null ? 1 : .55}"/>`;
+  }
   if (pts.length === 2 || pts.length === 3) for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) {
     let mx = (pts[i].p[0] + pts[j].p[0]) / 2, my = (pts[i].p[1] + pts[j].p[1]) / 2; const r = Math.hypot(mx - 330, my - 330);
     if (r > 112) { mx = 330 + (mx - 330) * 100 / r; my = 330 + (my - 330) * 100 / r; }
     h += `<g pointer-events="none"><rect x="${mx - 21}" y="${my - 15}" width="42" height="30" rx="9" fill="#e0f2fe"/><text x="${mx}" y="${my + 6}" text-anchor="middle" font-size="18" font-weight="700" fill="#082f49">${interval(pts[i].n, pts[j].n).short}</text></g>`;
   }
   for (let i = 0; i < 12; i++) {
-    const pc = mod(7 * i, 12), [x, y] = P(i), on = sel.find(n => pcOf(n) === pc), S_ = inS(pc), T = green != null ? pc === green : key && pcOf(key.tonic) === pc, pick = on != null, pth = path && path.some(n => pcOf(n) === pc);
-    const lab = pick ? [nm(on)] : S_ ? [nm(scale.find(n => pcOf(n) === pc))] : pth ? [nm(path.find(n => pcOf(n) === pc))] : twoNames(pc);
-    const fill = pick ? (T && key ? '#34d399' : S_ || !key ? '#38bdf8' : '#fbbf24') : T && green == null && (S_ || pth) ? '#065f46' : S_ || pth ? '#0c4a6e' : '#0b1223', st = T && key ? '#34d399' : S_ || pth ? '#38bdf8' : pick ? '#fde68a' : '#334155', col = pick ? '#04263b' : S_ || pth ? '#fff' : '#94a3b8';
-    h += `<g class="n" ${act ? `role="button" tabindex="0" id="n-${pc}" data-act="${act}" data-v="${pc}" aria-pressed="${pick}"` : ''} aria-label="${lab.join(' or ')}${key ? (S_ ? ', in the key' : ', outside the key') : ''}"><circle cx="${x}" cy="${y}" r="31" fill="${fill}" stroke="${st}" stroke-width="${pick ? 4 : 2.5}"/>${lab.length > 1 ? `<text x="${x}" y="${y - 2}" text-anchor="middle" font-size="16" font-weight="700" fill="${col}">${lab[0]}</text><text x="${x}" y="${y + 16}" text-anchor="middle" font-size="16" font-weight="700" fill="${col}">${lab[1]}</text>` : `<text x="${x}" y="${y + 8}" text-anchor="middle" font-size="23" font-weight="700" fill="${col}">${lab[0]}</text>`}</g>`;
+    const pc = mod(7 * i, 12), [x, y] = P(i), on = sel.find(n => pcOf(n) === pc), S_ = inS(pc), T = green != null ? pc === green : key && pcOf(key.tonic) === pc, pick = on != null, pth = path && path.some(n => pcOf(n) === pc), lit = now != null && pcOf(now) === pc, seen = trail && now != null && trail.some(n => pcOf(n) === pc);
+    const lab = lit || seen ? [nm(trail.find(n => pcOf(n) === pc))] : pick ? [nm(on)] : S_ ? [nm(scale.find(n => pcOf(n) === pc))] : pth ? [nm(path.find(n => pcOf(n) === pc))] : twoNames(pc);
+    const fill = lit ? '#fef9c3' : seen ? (T ? '#34d399' : '#38bdf8') : pick ? (T && key ? '#34d399' : S_ || !key ? '#38bdf8' : '#fbbf24') : T && green == null && (S_ || pth) ? '#065f46' : S_ || pth ? '#0c4a6e' : '#0b1223', st = T && key ? '#34d399' : S_ || pth ? '#38bdf8' : pick ? '#fde68a' : '#334155', col = pick || lit || seen ? '#04263b' : S_ || pth ? '#fff' : '#94a3b8';
+    h += `<g class="n" ${act ? `role="button" tabindex="0" id="n-${pc}" data-act="${act}" data-v="${pc}" aria-pressed="${pick}"` : ''} aria-label="${lab.join(' or ')}${key ? (S_ ? ', in the key' : ', outside the key') : ''}">${lit ? `<circle cx="${x}" cy="${y}" r="44" fill="#fde047" opacity=".35"/>` : ''}<circle cx="${x}" cy="${y}" r="${lit ? 37 : 31}" fill="${fill}" stroke="${lit ? '#fde047' : st}" stroke-width="${lit ? 6 : pick ? 4 : 2.5}"/>${lab.length > 1 ? `<text x="${x}" y="${y - 2}" text-anchor="middle" font-size="16" font-weight="700" fill="${col}">${lab[0]}</text><text x="${x}" y="${y + 16}" text-anchor="middle" font-size="16" font-weight="700" fill="${col}">${lab[1]}</text>` : `<text x="${x}" y="${y + 8}" text-anchor="middle" font-size="23" font-weight="700" fill="${col}">${lab[0]}</text>`}</g>`;
   }
   return h + '</svg>';
 }
@@ -1431,7 +1505,8 @@ const at = (src, key) => transpose(parseSymbol(src), key.tonic); // chord writte
 const DEGREES = {
   0: ['Do', 'Tonic', 'Home. Every other note is measured from here.'], 2: ['Re', 'Supertonic', 'Sits just above home. Leans gently down to 1 or up to 3.'], 4: ['Mi', 'Mediant', 'The note that makes the key major. Stable, bright.'], '-3': ['Me', 'Mediant', 'The note that makes the key minor. Stable, dark.'],
   '-1': ['Fa', 'Subdominant', 'A half step above 3 in major, so it likes to fall there. It is one half of the key\'s tritone.'], 6: ['Fi', 'Raised 4th', 'Pulls up a half step to 5. This is the Lydian color.'], 1: ['Sol', 'Dominant', 'The second pillar. Strong and stable, and the root of the chord that pulls home.'], '-6': ['Se', 'Lowered 5th', 'The blue note. It slides to 4 or 5.'],
-  3: ['La', 'Submediant', 'Falls easily to 5. Root of the relative minor in a major key.'], '-4': ['Le', 'Submediant', 'A half step above 5, so it sighs downward. The most emotional note in minor.'], 5: ['Ti', 'Leading tone', 'A half step under home. No note in the key wants to move more than this one.'], '-2': ['Te', 'Subtonic', 'A whole step under home. Relaxed, with none of the leading tone\'s urgency.'], '-5': ['Ra', 'Lowered 2nd', 'A half step above home, pressing down on it. This is the Phrygian color.']
+  3: ['La', 'Submediant', 'Falls easily to 5. Root of the relative minor in a major key.'], '-4': ['Le', 'Submediant', 'A half step above 5, so it sighs downward. The most emotional note in minor.'], 5: ['Ti', 'Leading tone', 'A half step under home. No note in the key wants to move more than this one.'], '-2': ['Te', 'Subtonic', 'A whole step under home. Relaxed, with none of the leading tone\'s urgency.'], '-5': ['Ra', 'Lowered 2nd', 'A half step above home, pressing down on it. This is the Phrygian color.'],
+  9: ['Ri', 'Raised 2nd', 'Sounds like a minor 3rd but climbs like a 2nd. It pushes up into 3.'], 8: ['Si', 'Raised 5th', 'Stretches the home chord until it is augmented. It leans up to 6.'], '-8': ['Fe', 'Lowered 4th', 'Sounds exactly like a major 3rd, which is how the altered scale hides one.'], 10: ['Li', 'Raised 6th', 'Sounds like a lowered 7th but climbs like a 6th, up to 7.'], '-9': ['Tef', 'Double lowered 7th', 'Sounds like a 6th. It completes the diminished 7th chord built on home.']
 };
 const OUTNOTES = { // by half steps above the tonic: [spelling offset, title, text, chords in C]
   major: {
@@ -1451,7 +1526,7 @@ const OUTNOTES = { // by half steps above the tonic: [spelling offset, title, te
 };
 const degLabel = (off, mode) => { const d = mod(4 * off, 7) + 1, a = (off - RN_OFF[mode][d]) / 7; return (a > 0 ? '♯'.repeat(a) : '♭'.repeat(-a)) + d; };
 function diatonic(key, sid, sev) {
-  let s = scaleNotes(key, sid); if (s.length < 7) s = scaleNotes(key);
+  let s = scaleNotes(key, sid); if (s.length !== 7) s = scaleNotes(key);
   s = [...s].sort((a, b) => mod(pcOf(a) - pcOf(key.tonic), 12) - mod(pcOf(b) - pcOf(key.tonic), 12));
   return s.map((r, i) => makeChord([r, s[(i + 2) % 7], s[(i + 4) % 7], ...(sev ? [s[(i + 6) % 7]] : [])], r, r));
 }
@@ -1568,14 +1643,34 @@ const field = (id, ph, lab) => `<label class="sr" for="${id}">${lab}</label><inp
 const PAGE = {};
 // A note picked on the circle uses the key's spelling. A note from a typed chord keeps that chord's spelling.
 const selNote = pc => S.selN[pc] != null ? S.selN[pc] : spellIn(K(), S.scale, pc);
+const scaleRun = () => { const k = K(), o = [...scaleNotes(k, S.scale)].sort((a, b) => mod(pcOf(a) - pcOf(k.tonic), 12) - mod(pcOf(b) - pcOf(k.tonic), 12)); return [...o, k.tonic]; };
+// The main circle with a line of words under it, so the pattern can be read as well as seen and heard
+function keyCircle(o = {}) {
+  const sel = o.sel || (o.trail ? [] : S.sel.map(selNote)), trail = o.trail || (S.trace && !sel.length ? scaleRun() : null);
+  let say = '<span class="mute">Press Play scale and watch the notes light up in order.</span>';
+  if (o.now != null) { const t = o.trail, a = t[t.length - 2]; if (a == null) say = `<b>${nm(o.now)}</b>, the home note`; else { const s = stepOf(a, o.now); say = `<b>${nm(a)} ${s.down ? 'down' : 'up'} to ${nm(o.now)}</b> <b style="color:${s.color}">${s.name}</b> <span class="mute">${s.seats} place${s.seats === 1 ? '' : 's'} around the circle</span>`; } }
+  else if (trail) { const w = trail.slice(1).map((n, i) => stepOf(trail[i], n)); say = `<b>Pattern:</b> ${w.map(s => `<b style="color:${s.color}">${s.s === 1 ? 'H' : s.s === 2 ? 'W' : s.s === 3 ? 'W+H' : s.s + 'H'}</b>`).join(' ')}<br><span class="small"><b style="color:#38bdf8">Whole step</b> <b style="color:#fb7185">Half step</b>${w.some(s => s.s > 2) ? ' <b style="color:#fbbf24">Wider leap</b>' : ''}</span>`; }
+  else if (sel.length) say = '';
+  return circle({ key: K(), sid: S.scale, sel, trail, now: o.now, label: 'Circle of fifths with all 30 keys. Outer ring major, middle ring minor, inner ring notes.' }) + `<p class="say">${say}</p>`;
+}
 PAGE.keys = () => {
   const key = K(), sid = S.scale, sc = scaleNotes(key, sid), inS = n => sc.some(x => pcOf(x) === pcOf(n)), sel = S.sel.map(selNote);
   const ordered = [...sc].sort((a, b) => mod(pcOf(a) - pcOf(key.tonic), 12) - mod(pcOf(b) - pcOf(key.tonic), 12)), run = climb([...ordered, key.tonic], 60 + (pcOf(key.tonic) > 7 ? -3 : 0));
   const rel = KEYS.find(k => k.f === key.f && k.mode !== key.mode), par = KEYS.find(k => k.tonic === key.tonic && k.mode !== key.mode), nb = [keyOf(key.f - 1, key.mode), keyOf(key.f + 1, key.mode)].filter(Boolean);
   const twin = KEYS.find(k => k.mode === key.mode && k !== key && pcOf(k.tonic) === pcOf(key.tonic));
+  const own = sid === key.mode, SC = SCALES[sid], short = SC.name.replace(/ \(.*/, ''), title = own ? key.name : nm(key.tonic) + ' ' + short.replace(/^(Harmonic|Melodic|Major|Minor|Blues|Bebop|Altered|Whole|Diminished|Augmented|Tritone|Double|Enigmatic|In)\b/, x => x.toLowerCase());
+  // the seven modes, either all from this home note or all from these same notes
+  const mi = MODES.find(m => m[0] === sid) || MODES.find(m => m[0] === key.mode), parent = key.tonic - mi[2], same = S.modeView === 'notes';
+  const base = scaleNotes(key), diff = own ? [] : ordered.filter(n => !base.includes(n));
+  let about = '';
+  if (!own) {
+    about = SC.g === 'modes' ? `The same seven notes as ${nm(tame(parent))} major, with ${nm(key.tonic)} as home.` : SC.p ? `The ${SC.p[2]} mode of ${nm(tame(key.tonic - SC.p[0]))} ${SC.p[1]}: the same notes, starting from ${nm(key.tonic)}.` : `${['', '', '', '', '', 'Five', 'Six', 'Seven', 'Eight', 'Nine'][sc.length]} notes built on ${nm(key.tonic)}.`;
+    if (diff.length && diff.length < 6) about += ` New compared with ${key.name}: ${diff.map(nm).join(', ')}.`;
+    else if (!diff.length && sc.length < 7) about += ` All of them are already in ${key.name}.`;
+  }
   const dia = diatonic(key, sid, S.sev), triads = diatonic(key, sid, false);
   const inspect = () => {
-    if (!sel.length) return `<p class="soft">Click any note on the circle. Highlighted notes belong to ${key.name}. Click a dim one to find out how an outside note fits.</p>`;
+    if (!sel.length) return `<p class="soft">Click any note on the circle. Highlighted notes belong to ${title}. Click a dim one to find out how an outside note fits.</p>`;
     let h = '<div class="hits">';
     for (const n of sel) {
       const off = n - key.tonic, iv = interval(key.tonic, n);
@@ -1583,8 +1678,8 @@ PAGE.keys = () => {
         const own = sc.find(x => pcOf(x) === pcOf(n)), oo = own - key.tonic, D = DEGREES[oo] || ['', 'Color tone', ''], homes = triads.map(c => { const j = c.notes.findIndex(x => pcOf(x) === pcOf(n)); return j < 0 ? '' : `the ${['root', '3rd', '5th'][j]} of ${identify(c, key).best.name}`; }).filter(Boolean);
         h += `<div class="hit"><b class="${oo === 0 ? 'T' : 'PD'}">${nm(n)}</b><div><b>Scale degree ${degLabel(oo, key.mode)}, ${D[1].toLowerCase()}</b> <span class="mute">sung "${D[0]}"</span><p class="soft">${own !== n ? `Spelled ${nm(n)} because of the chord it is in. It sounds the same as ${nm(own)}, the name this key uses. ` : off === 0 ? '' : `${/^a/.test(iv.name) ? 'An' : 'A'} ${iv.name} above ${nm(key.tonic)}. `}${D[2]}</p>${homes.length ? `<p class="small mute">It is ${list(homes)}.</p>` : ''}</div></div>`;
       } else {
-        const list_ = OUTNOTES[key.mode][iv.semis] || [[off, 'outside this scale', `It belongs to ${key.name}, but not to the ${(SCALES[sid] || {}).name} scale you picked.`, '']];
-        h += `<div class="hit"><b class="C">${nm(n)}</b><div><b>Outside the key</b>` + list_.map(([o, t, x, src]) => { const cs = src ? src.split(' ').map(s => at(s, key)) : []; return `<p class="soft" style="margin-top:6px"><b>${nm(tame(key.tonic + o))}, ${t}.</b> ${x}</p>${cs.length ? `<div class="row" style="margin-top:6px"><button class="btn sm" data-act="demo" data-v="${esc(src)}" data-k="${key.id}">Hear ${cs.map(c => identify(c, key).best.name).join(' to ')}</button></div>` : ''}`; }).join('') + '</div></div>';
+        const list_ = OUTNOTES[key.mode][iv.semis] || [[off, 'outside this scale', `It belongs to ${key.name}, but not to ${title}, the scale you picked.`, '']];
+        h += `<div class="hit"><b class="C">${nm(n)}</b><div><b>Outside ${own ? 'the key' : esc(title)}</b>` + list_.map(([o, t, x, src]) => { const cs = src ? src.split(' ').map(s => at(s, key)) : []; return `<p class="soft" style="margin-top:6px"><b>${nm(tame(key.tonic + o))}, ${t}.</b> ${x}</p>${cs.length ? `<div class="row" style="margin-top:6px"><button class="btn sm" data-act="demo" data-v="${esc(src)}" data-k="${key.id}">Hear ${cs.map(c => identify(c, key).best.name).join(' to ')}</button></div>` : ''}`; }).join('') + '</div></div>';
       }
     }
     h += '</div>';
@@ -1596,12 +1691,16 @@ PAGE.keys = () => {
     return h;
   };
   const how = key.f > 0 && key.mode === 'major' ? `Last sharp is ${nm(sigNotes(key.f)[key.f - 1])}. A half step up is ${nm(key.tonic)}.` : key.f < -1 && key.mode === 'major' ? `The second to last flat is ${nm(sigNotes(key.f)[-key.f - 2])}, and that names the key.` : key.f === -1 && key.mode === 'major' ? 'One flat is F major. This is the one to memorize.' : key.mode === 'minor' ? `Same signature as ${rel.name}. The minor tonic is a minor 3rd below it.` : 'Nothing in the signature, so every natural note belongs.';
-  return `<div class="two"><div class="stick" id="kcirc">${circle({ key, sid, sel, label: 'Circle of fifths with all 30 keys. Outer ring major, middle ring minor, inner ring notes.' })}</div>
-  <div class="stack"><div><div class="keyhead"><h2>${key.name}</h2><span class="soft">${sigText(key.f)}${key.f ? ': ' + sigNotes(key.f).map(nm).join(' ') : ''}</span></div><p class="soft" style="margin-top:6px">${how}${twin ? ` It sounds the same as ${twin.name}.` : ''}</p></div>
-  <div class="row"><label for="scale">Scale</label><select id="scale">${Object.entries(SCALES).filter(([, v]) => v.for === key.mode).map(([i, v]) => `<option value="${i}" ${i === sid ? 'selected' : ''}>${v.name}</option>`).join('')}</select>${playBtn('scale', 'Play scale', 'scaleplay')}</div>
-  <div>${staff({ key, tag: 'scale', label: key.name + ' scale', groups: [...ordered, key.tonic].map((n, i) => ({ notes: [{ n, m: run[i], c: S.sel.includes(pcOf(n)) ? (pcOf(n) === pcOf(key.tonic) ? '#34d399' : '#38bdf8') : null }], bottom: nm(n) })) })}<p class="small mute">${SCALES[sid].feel}</p></div>
+  return `<div class="two"><div class="stick" id="kcirc">${keyCircle()}</div>
+  <div class="stack"><div><div class="keyhead"><h2>${title}</h2><span class="soft">${own ? sigText(key.f) + (key.f ? ': ' + sigNotes(key.f).map(nm).join(' ') : '') : `written in the key of ${key.name}`}</span></div><p class="soft" style="margin-top:6px">${own ? how : about}${own && twin ? ` It sounds the same as ${twin.name}.` : ''}</p></div>
+  <div><div class="row"><h3 style="margin-right:4px">The seven modes</h3><button class="btn sm ${same ? '' : 'on'}" data-act="modeview" data-v="home" aria-pressed="${!same}">Same home note</button><button class="btn sm ${same ? 'on' : ''}" data-act="modeview" data-v="notes" aria-pressed="${same}">Same notes</button></div>
+  <div class="row modes" style="margin-top:8px">${MODES.map(([id, n, sh]) => { const t = same ? tame(parent + sh) : key.tonic, on = id === sid && t === key.tonic; return `<button class="btn sm ${on ? 'on' : ''}" id="mode-${id}" data-act="mode" data-v="${id}" data-t="${t}" aria-pressed="${on}">${nm(t)} ${n}</button>`; }).join('')}</div>
+  <p class="small mute" style="margin-top:6px">${same ? `All seven use the notes of ${nm(tame(parent))} major. Only the home note moves.` : `All seven start on ${nm(key.tonic)}. Watch the notes on the circle change.`}</p></div>
+  <div class="row"><label for="scale">Beyond the seven</label><select id="scale"><option value="" ${SC.g === 'modes' ? 'selected' : ''}>Everyday and abstract scales</option>${SCALE_GROUPS.filter(x => x[0] !== 'modes').map(([g, n]) => `<optgroup label="${n}">${Object.entries(SCALES).filter(([, v]) => v.g === g).map(([i, v]) => `<option value="${i}" ${i === sid ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</optgroup>`).join('')}</select></div>
+  <div class="row">${playBtn('scale', 'Play scale', 'scaleplay', 'go')}<button class="btn ${S.trace ? 'on' : ''}" data-act="trace" aria-pressed="${S.trace}">Show pattern</button><button class="btn ${S.updown ? 'on' : ''}" data-act="updown" aria-pressed="${S.updown}">Up and down</button><label for="pace" class="sr">Speed</label><select id="pace">${[['slow', 'Slow'], ['medium', 'Medium'], ['fast', 'Fast']].map(x => `<option value="${x[0]}" ${x[0] === S.pace ? 'selected' : ''}>${x[1]}</option>`).join('')}</select></div>
+  <div>${staff({ key, tag: 'scale', label: title + ' scale', groups: [...ordered, key.tonic].map((n, i) => ({ notes: [{ n, m: run[i], c: S.sel.includes(pcOf(n)) ? (pcOf(n) === pcOf(key.tonic) ? '#34d399' : '#38bdf8') : null }], bottom: nm(n) })) })}<p class="small mute">${SCALES[sid].feel}</p></div>
   <div class="panel"><div class="row" style="justify-content:space-between;margin-bottom:12px"><h3>${sel.length ? 'Your notes in this key' : 'Explore a note'}</h3>${sel.length ? '<button class="btn sm" data-act="clearsel">Clear notes</button>' : ''}</div>${inspect()}</div></div></div>
-  <section style="margin-top:34px"><div class="row" style="justify-content:space-between"><h3 style="font-size:24px">Chords that live in ${key.name}</h3><button class="btn sm ${S.sev ? 'on' : ''}" data-act="sev" aria-pressed="${S.sev}">Show 7ths</button></div><p class="soft" style="margin:4px 0 12px">Click one to hear it and add it to your chord bank.${key.mode === 'minor' && sid === 'minor' ? ' Composers in minor usually borrow V and vii° from harmonic minor. Switch the scale to see them.' : ''}</p><div class="tiles" style="grid-template-columns:repeat(auto-fill,minmax(130px,1fr))">${dia.map(c => chordBtn(c, key, identify(c, key).best.tones.map(t => nm(t.n)).join(' '))).join('')}</div></section>
+  <section style="margin-top:34px"><div class="row" style="justify-content:space-between"><h3 style="font-size:24px">Chords that live in ${sc.length === 7 ? title : key.name}</h3><button class="btn sm ${S.sev ? 'on' : ''}" data-act="sev" aria-pressed="${S.sev}">Show 7ths</button></div><p class="soft" style="margin:4px 0 12px">Click one to hear it and add it to your chord bank.${sc.length !== 7 ? ` ${title} does not have seven notes, so these come from ${key.name}.` : key.mode === 'minor' && sid === 'minor' ? ' Composers in minor usually borrow V and vii° from harmonic minor. Switch the scale to see them.' : ''}</p><div class="tiles" style="grid-template-columns:repeat(auto-fill,minmax(130px,1fr))">${dia.map(c => chordBtn(c, key, identify(c, key).best.tones.map(t => nm(t.n)).join(' '))).join('')}</div></section>
   <section style="margin:30px 0"><h3 style="font-size:24px">Related keys</h3><div class="row" style="margin-top:12px">${[[rel, 'relative, same notes'], [par, 'parallel, same home'], ...nb.map(k => [k, 'neighbor, one note different']), [twin, 'same sound, new spelling']].filter(x => x[0]).map(([k, t]) => `<button class="btn" data-act="key" data-v="${k.id}">${k.name} <span class="mute" style="font-weight:400">${t}</span></button>`).join('')}</div></section>`;
 };
 
@@ -1857,8 +1956,8 @@ function mainOnly() { if (S.view === 'keys' || S.view === 'lab') { $('main .wrap
 let painted = false;
 function paint() {
   const el = $('#kcirc'); if (!el || S.view !== 'keys') { painted = false; return; }
-  const c = PLAY.tag === 'tray' && PLAY.i >= 0 ? bank().chords[PLAY.i] : null; if (!c && !painted) return;
-  el.innerHTML = circle({ key: K(), sid: S.scale, sel: c ? identify(c, tkey()).best.tones.map(t => t.n) : S.sel.map(selNote), label: 'Circle of fifths with all 30 keys' }); painted = !!c;
+  const c = PLAY.tag === 'tray' && PLAY.i >= 0 ? bank().chords[PLAY.i] : null, run = /^scale/.test(PLAY.tag) && PLAY.i >= 0; if (!c && !run && !painted) return;
+  el.innerHTML = c ? keyCircle({ sel: identify(c, tkey()).best.tones.map(t => t.n) }) : run ? keyCircle({ trail: PLAY.run.slice(0, PLAY.i + 1), now: PLAY.run[PLAY.i] }) : keyCircle(); painted = !!c || run;
 }
 function openEdit(i, caret) {
   const c = bank().chords[i]; if (!c) { E = null; render(); const n = $('#tn'); n.focus({ preventScroll: true }); showTn(); return; }
@@ -1958,7 +2057,7 @@ function moveKey(id) { // the key menu, the circle and the bank's own key all co
   if (S.tp != null && b.chords[S.tp]) mapChord(b.chords[S.tp], S.tp);
 }
 function useBank(id) { S.ab = id; S.pick = null; S.tp = null; S.selN = {}; E = null; setKey(bank().key); }
-const setKey = (id, sid) => { const k = keyById(id); S.key = k.id; S.scale = sid && SCALES[sid] ? sid : SCALES[S.scale] && SCALES[S.scale].for === k.mode ? S.scale : k.mode; };
+const setKey = (id, sid) => { const k = keyById(id), was = K(); S.key = k.id; S.scale = sid && SCALES[sid] ? sid : SCALES[S.scale] && (SCALES[S.scale].for === k.mode || (was.mode === k.mode && S.scale !== was.mode)) ? S.scale : k.mode; };
 const srcOf = tag => { if (tag === 'lib') { const l = libNow(); return [l.chs, l.key]; } const b = bank(); return [b.chords, keyById(b.key)]; };
 const readC = el => { const c = JSON.parse(el.dataset.c); return { ...c, beats: 4 }; };
 const toggle = (tag, fn) => PLAY.on && PLAY.tag === tag ? stop() : fn();
@@ -1971,8 +2070,15 @@ const ACT = {
   iv(v) { const [a, b] = v.split(',').map(Number), m = climb([a, b], 57); playItems([{ ev: [[m[0], 0, 1, 1.1]], beats: 1 }, { ev: [[m[1], 0, 1, 1.1]], beats: 1 }, { ev: m.map(x => [x, 0, 2, 1]), beats: 2 }], 'one', 110); },
   selplay() { playOne(ACT.selC()); }, selC() { const n = S.sel.map(selNote); return { ...makeChord(n, n[0]), soft: true }; },
   seladd() { addTo([ACT.selC()], K()); render(); }, sellab() { S.chord = ACT.selC(); go('lab'); },
+  modeview(v) { S.modeView = v; render(); },
+  mode(v, el) { // same home: change the scale. Same notes: move home too, without touching the chord banks
+    const t = +el.dataset.t, fam = SCALES[v].for, k = K();
+    if (t === k.tonic) S.scale = v; else { const to = KEYS.find(x => x.tonic === t && x.mode === fam); if (to) setKey(to.id, v); else { toast(`${nm(t)} has no key signature of its own, so watch it move through the notes you have`); const ns = SCALES[v].o.map(o => tame(t + o)).sort((a, b) => mod(pcOf(a) - pcOf(t), 12) - mod(pcOf(b) - pcOf(t), 12)); return playRun([...ns, t], 'scalex'); } }
+    stop(); S.sel = []; S.selN = {}; S.tp = null; render(); ACT.scaleplay();
+  },
   sev() { S.sev = !S.sev; render(); },
-  scaleplay() { toggle('scale', () => { const k = K(), o = [...scaleNotes(k, S.scale)].sort((a, b) => mod(pcOf(a) - pcOf(k.tonic), 12) - mod(pcOf(b) - pcOf(k.tonic), 12)); playNotes([...o, k.tonic], false, 'scale'); }); },
+  scaleplay() { toggle('scale', () => playRun(scaleRun(), 'scale')); },
+  trace() { S.trace = !S.trace; if (S.trace) { S.sel = []; S.selN = {}; S.tp = null; } render(); }, updown() { S.updown = !S.updown; render(); },
   demo(v, el) { const k = keyById(el.dataset.k); playItems(chordItems(v.split(' ').map(s => ({ ...at(s, k), beats: 2 })), k, 'held'), 'x', 84); },
   add(v, el) { const c = readC(el), k = keyById(el.dataset.k); playOne(c, k); addTo([c], k); tray(); store.set(); },
   labn(v) { const pc = +v, c = S.chord, k = K(); S.typed.labin = ''; const was = c.notes.some(n => pcOf(n) === pc); if (was) { c.notes = c.notes.filter(n => pcOf(n) !== pc); if (c.bass != null && pcOf(c.bass) === pc) c.bass = c.notes[0]; } else { if (c.notes.length >= 8) return toast('Eight notes is the limit'); const n = spellIn(k, k.mode, pc); c.notes = [...c.notes, n]; if (c.bass == null || c.notes.length === 1) c.bass = n; playNotes([n]); } S.chord = { notes: c.notes, bass: c.bass, soft: true, beats: 4 }; render(); },
@@ -2036,7 +2142,7 @@ document.addEventListener('submit', e => {
 document.addEventListener('input', e => { const i = e.target; if (['labin', 'progin'].includes(i.id)) S.typed[i.id] = i.value; if (i.id === 'favnote') { const f = favOf(S.lib); if (f) { f.note = i.value; store.set(); } } if (i.id === 'libq') { S.q = i.value; render(); } if (i.id === 'tempo') { S.tempo = +i.value; $('#bpm').textContent = S.tempo; store.set(); } if (i.id === 'vol') { S.vol = +i.value; if (OUT) OUT.gain.value = Math.pow(S.vol / 100, 1.6); store.set(); } });
 document.addEventListener('change', async e => {
   const i = e.target, v = i.value;
-  if (i.id === 'gkey') { stop(); moveKey(v); render(); } if (i.id === 'scale') { S.scale = v; render(); } if (i.id === 'sound') { S.sound = v; store.set(); } if (i.id === 'style') { S.style = v; store.set(); }
+  if (i.id === 'gkey') { stop(); moveKey(v); render(); } if (i.id === 'pace') { S.pace = v; store.set(); } if (i.id === 'scale') { stop(); S.scale = v || K().mode; S.sel = []; S.selN = {}; S.tp = null; render(); ACT.scaleplay(); } if (i.id === 'sound') { S.sound = v; store.set(); } if (i.id === 'style') { S.style = v; store.set(); }
   if (i.id === 'bname') { snap(); bank().name = v.trim().slice(0, 40) || 'Bank'; render(); } if (i.id === 'bkey') { stop(); moveKey(v); render(); } if (i.id === 'libgroup') { S.libGroup = v; render(); } if (i.id === 'favname') { favOf(S.lib).name = v.trim().slice(0, 60) || 'My progression'; render(); } if (i.id === 'libkey') { if (typeof S.lib === 'number') S.libKey = v; else S.mineKey = v; stop(); render(); } if (i.id === 'tbank') { useBank(+v); render(); }
   if (i.id === 'labroot' && S.chord.notes.length > 1) { const b = identify(S.chord, K()).best; S.chord = clean(transpose(settle(S.chord, K()), parseNote(v) - b.root)); playOne(S.chord); render(); }
   if (i.id === 'restore' && i.files[0]) { try { const d = JSON.parse(await i.files[0].text()); snap(); const keep = { view: S.view }; if (!d.banks || !adopt({ ...d, ...keep })) throw 0; toast('Backup loaded'); render(); } catch (x) { toast('That file is not a backup from this app'); } i.value = ''; }
