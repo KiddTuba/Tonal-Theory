@@ -117,10 +117,11 @@ body{padding-bottom:150px}@media(max-width:700px){.tray .strip{flex:1 0 100%}bod
 .say{text-align:center;min-height:52px;margin-top:4px;font-size:17px}.staff g.hot path.nh{fill:#fde047}
 footer{margin-top:40px;color:var(--soft);font-size:15px;text-align:center}footer .wrap{border-top:1px solid var(--raise);padding-top:18px;padding-bottom:18px}
 .nt{cursor:grab;touch-action:none}.nt:focus{outline:none}.nt:focus-visible rect{stroke:#fde047;stroke-width:1.5}.nt:hover path.nh{fill:#fde047}.staff{user-select:none;-webkit-user-select:none}
+.oct{display:inline-flex;align-items:center;gap:6px}.oct .btn{min-width:38px;font-size:18px;line-height:1;padding:4px 8px}.oct b{min-width:22px;text-align:center}
 </style>
 </head>
 <body>
-<header><div class="wrap"><h1>Alexander Tonal Theory Companion</h1><div class="set"><label for="gkey">Key</label><select id="gkey"></select><label for="sound" class="sr">Sound</label><select id="sound"><option value="piano">Piano</option><option value="organ">Organ</option><option value="strings">Strings</option></select><label for="vol">Volume</label><input type="range" id="vol" min="0" max="100"></div><nav aria-label="Pages"></nav></div></header>
+<header><div class="wrap"><h1>Alexander Tonal Theory Companion</h1><div class="set"><label for="gkey">Key</label><select id="gkey"></select><span id="goct"></span><label for="sound" class="sr">Sound</label><select id="sound"><option value="piano">Piano</option><option value="organ">Organ</option><option value="strings">Strings</option></select><label for="vol">Volume</label><input type="range" id="vol" min="0" max="100"></div><nav aria-label="Pages"></nav></div></header>
 <main><div class="wrap"></div></main>
 <footer><div class="wrap">From the Library of Christopher Alexander (ASCAP)</div></footer>
 <div class="tray" hidden></div>
@@ -357,9 +358,9 @@ function identify(chord, key) {
     const isBass = pcOf(root) === bassPc;
     let score = t.score + (isBass ? 20 : 0);
     if (chord.root != null && pcOf(chord.root) === pcOf(root)) score += 45;
-    const over9 = !isBass && bass && bass.iv === 2 && t.suffix === '(add9)'; // F over G is written F/G
+    const over9 = isBass || !bass ? '' : bass.iv === 2 ? '(add9)' : bass.iv === -1 ? '(add11)' : ''; // F over G is written F/G, and G over C is G/C
     if (!isBass && bass && [-5, 9, 6, -4, 2, -1, 3].includes(bass.iv) && t.sev !== 'none') score -= 18;
-    out.push({ kind: 'root', root, t, suffix: t.suffix, q: qualityOf(t), tones: sp, bass: bass ? bass.n : root, bassIv: bass ? bass.iv : 0, score, name: nm(root) + (over9 ? '' : t.suffix) + (isBass ? '' : '/' + nm(bass ? bass.n : chord.bass)) });
+    out.push({ kind: 'root', root, t, suffix: t.suffix, q: qualityOf(t), tones: sp, bass: bass ? bass.n : root, bassIv: bass ? bass.iv : 0, score, name: nm(root) + (over9 ? t.suffix.replace(over9, '') : t.suffix) + (isBass ? '' : '/' + nm(bass ? bass.n : chord.bass)) });
   }
   out.sort((a, b) => b.score - a.score);
   const best = out[0], extra = [];
@@ -524,7 +525,8 @@ const NUM = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
 const FN = { T: 'Tonic', PD: 'Predominant', D: 'Dominant', A: 'Applied', C: 'Color' };
 function roman(chord, key, next, ctx = {}) {
   let b = identify(chord, key).best;
-  if (b.bassIv === 2 && b.suffix === '(add9)') b = { ...b, root: b.bass, q: 'sus', suffix: '9sus4', bassIv: 0, t: { ...b.t, third: 'sus4', sev: 'b7', alts: [], fifth: 'none' } }; // and it acts like a suspended chord on its bass
+  const falls = next ? mod(pcOf(identify(next, key).best.root) - pcOf(b.bass), 12) === 5 : false;
+  if (b.bassIv === 2 && b.suffix === '(add9)' && (pcOf(b.bass) === pcOf(key.tonic + 1) || (falls && pcOf(b.bass) !== pcOf(key.tonic)))) b = { ...b, root: b.bass, q: 'sus', suffix: '9sus4', bassIv: 0, t: { ...b.t, third: 'sus4', sev: 'b7', alts: [], fifth: 'none' } }; // and it acts like a suspended chord on its bass
   const d0 = b.root - key.tonic;
   // allow enharmonic roots to land on the nearest sensible degree
   let d = d0; while (d > 9) d -= 12; while (d < -6) d += 12;
@@ -535,7 +537,7 @@ function roman(chord, key, next, ctx = {}) {
   let num = (acc > 0 ? '♯' : acc < 0 ? '♭' : '') + NUM[deg];
   if (lower) num = num.toLowerCase();
   if (!maj && deg === 7 && acc === 1) num = num.replace('♯', '');
-  let sfx = b.suffix.replace(/\(no5\)/, '');
+  let sfx = b.suffix.replace(/\(no5\)/, ''); if (b.bassIv === -1) sfx = sfx.replace('(add11)', ''); if (b.bassIv === 2) sfx = sfx.replace('(add9)', ''); // a pedal note under the chord, not part of it
   if (sfx.startsWith('m7♭5')) sfx = sfx.replace('m7♭5', 'ø7');
   else if (/^m(9|11)♭5/.test(sfx)) sfx = 'ø' + sfx.slice(1).replace('♭5', '');
   else if (sfx.startsWith('dim')) sfx = '°' + sfx.slice(3);
@@ -686,6 +688,7 @@ function cadenceOf(R, V, key, i) { // cadence formed by chord i-1 → i
   const soprano = V && V[i] ? V[i].up[V[i].up.length - 1].n : null;
   const pq = p.b.q;
   if (c.d === 0 && c.inv === 1 && c.fn === 'T' && p.d === 1 && !p.of && p.inv === 0 && (pq === 'maj')) return { id: 'authentic', name: 'Imperfect authentic cadence', nums: 'V to ' + (maj ? 'I6' : 'i6'), like: 'a period with the next sentence already starting', why: `The leading tone ${nm(key.tonic + 5)} still resolves to ${nm(key.tonic)}, but the bass lands on ${nm(c.b.bass)}, the 3rd of the chord. You are home without both feet on the floor, so it counts as imperfect.` };
+  if (home && c.fn === 'T' && p.inv === -1 && pcOf(p.b.bass) === pcOf(key.tonic)) return { id: 'pedal', name: 'Cadence over a tonic pedal', nums: `${p.num} to ${maj ? 'I' : 'i'} over a held 1`, like: 'closing a door softly in a house you never left', why: `${nm(key.tonic)} never leaves the bass, so the upper voices resolve while the floor stays put. You get the motion of a cadence without the big drop.` };
   if (home && c.fn === 'T') {
     const pic = !maj && c.b.q === 'maj' ? ' The final chord turns major, which is called a Picardy third: the last note of a dark story is a sunrise.' : '';
     if (p.d === 1 && !p.of && pq !== 'min' && pq !== 'sus') {
@@ -872,7 +875,13 @@ const EXTRA = [
   ['Tritone chasm (i ♯iv)', 'Modal and film', 'minor', 'Cm F#m Cm F#m', 'Tritone related minor chords', 'The floor is glass, and there is nothing below.', 'These two chords are as far apart as the circle allows. They share no notes at all, so there is no thread to hold on to.',
     ['Jump straight across the circle', 'Every voice has to move and the roots are a tritone apart. With no common tone and no leading tone, the ear cannot decide which chord is home.', 'That neither chord sounds like an answer to the other.', 'Tremolo strings or a soft synth pad work best. Change on irregular beats so the listener cannot predict it.', 'It is a spice. As the main course it stops meaning danger and starts meaning random.']],
   ['Patient film loop (i v VII IV)', 'Modal and film', 'minor', 'Cm Gm Bb F', 'Minimal build loop', 'Something enormous is approaching very slowly.', 'Four plain triads repeat while instruments are added layer by layer. The harmony never changes, so the growth in volume and range becomes the drama.',
-    ['Build a mountain out of four chords', 'Minor v avoids the leading tone, and major IV brings in Dorian light. Each chord shares at least one note with the next, so the loop has no seams.', 'The bass or top line climbing across repeats even though the chords are identical.', 'Record eight laps and add exactly one thing each time: a new octave, a faster rhythm, another instrument.', 'Resist changing the chords when you get bored. The audience is not bored yet, and the patience is what pays off.']]
+    ['Build a mountain out of four chords', 'Minor v avoids the leading tone, and major IV brings in Dorian light. Each chord shares at least one note with the next, so the loop has no seams.', 'The bass or top line climbing across repeats even though the chords are identical.', 'Record eight laps and add exactly one thing each time: a new octave, a faster rhythm, another instrument.', 'Resist changing the chords when you get bored. The audience is not bored yet, and the patience is what pays off.']],
+  ['Tonic pedal', 'Classical', 'major', 'C F/C G/C C', 'Tonic pedal point, I IV V I over 1', 'The ground holds still while the sky moves.', 'A pedal is one note held or repeated while the chords above it change. When the tonic is held, even the V chord sounds like it never quite left home.',
+    ['Plant your feet and look around', 'Over a constant {C}, the {G} chord brings {B} right up against the bass. That clash is allowed because the ear hears the bass as an anchor and not as part of the chord.', 'The third chord. {B} and {C} grind for a moment, then {B} rises and everything clears.', 'Give the pedal to the lowest instrument you have. Tuba on a long tone, with trombones and horns moving above, teaches balance better than any speech.', 'Tune the moving chords to the pedal and not to each other. If the bottom drifts, everything above it drifts too.']],
+  ['Dominant pedal', 'Classical', 'major', 'G C/G Dm7/G G7 C', 'Dominant pedal point, preparation', 'Standing at the starting line while the crowd gets louder.', 'Hold the 5th of the key in the bass and pile changing chords on top. Tension builds because the bass keeps promising a resolution that the upper voices postpone.',
+    ['Keep the door shut a little longer', 'Every chord sits on {G}, so {C/G} does not count as arriving. The real homecoming waits until the bass itself falls to {C}.', 'The bass finally letting go at the end. After that much waiting, one note feels enormous.', 'Try a snare roll or timpani on {G} under a slow crescendo. Composers use this spot right before a big theme returns.', 'Do not touch {C} in the bass early. One slip gives the ending away.']],
+  ['Drone with shifting chords', 'Modal and film', 'minor', 'Cm Bb/C Ab/C Bb/C Cm', 'Modal pedal, drone', 'A single low note and a very wide horizon.', 'Bagpipes, folk fiddles and film scores all use a drone. The low note says where home is, so the chords above are free to wander through the mode without any V chord.',
+    ['Let one low note do the explaining', 'With {C} always sounding, the listener never loses home. {Bb} and {Ab} become colors on top of it and need no cadence to make sense.', 'How each chord changes the mood of the same bass note. Under {Ab/C} it is a 3rd, and under {Cm} it is the root.', 'Record a long {C} and improvise in {C} natural minor above it for two minutes. Change chords only when you run out of ideas.', 'Too much motion on top spoils the stillness. Let each chord sit longer than feels comfortable.']]
 ];
 
 /* ============================================================
@@ -1285,7 +1294,55 @@ const LESSONS = [
 <p>Many traditions have their own scales and their own ideas about how to use them. A piano version only borrows the notes. The tuning, the ornaments and the melodic habits belong to the tradition, so listen to musicians from it before you write in that style. [[keys|Cm:hungmin|C Hungarian minor]] [[keys|Cm:hira|C Hirajoshi]]</p>
 <h3>How to learn a strange scale</h3>
 <ol><li>Hold the home note low and sing the scale slowly against it.</li><li>Find the one or two notes that make it different and linger there.</li><li>Build a chord from it and improvise with four notes, not all seven.</li></ol>`,
-    quiz: [['Lydian dominant is which mode of melodic minor?', ['The 4th', 'The 5th', 'The 7th'], 0, 'C Lydian dominant has the same notes as G melodic minor, and C is the 4th note of that scale.'], ['Why does the whole tone scale have no strong home?', ['It has too many notes', 'All of its steps are the same size, so no note stands out', 'It has no major 3rd'], 1, 'With no half steps there is no leading tone, and every note has identical surroundings.']] }
+    quiz: [['Lydian dominant is which mode of melodic minor?', ['The 4th', 'The 5th', 'The 7th'], 0, 'C Lydian dominant has the same notes as G melodic minor, and C is the 4th note of that scale.'], ['Why does the whole tone scale have no strong home?', ['It has too many notes', 'All of its steps are the same size, so no note stands out', 'It has no major 3rd'], 1, 'With no half steps there is no leading tone, and every note has identical surroundings.']] },
+  { group: 'In the band room', title: 'Concert pitch and transposing instruments', body: `
+<p>Ask a trumpet, an alto sax and a flute to play a written C. You will hear three different notes. Some instruments are <b>transposing instruments</b>: the note on the page is not the note that comes out. <b>Concert pitch</b> means the real sound, the one a piano would play.</p>
+<h3>The one sentence to remember</h3>
+<p>An instrument is named for the note you <b>hear</b> when it reads C. A B♭ trumpet reads C and sounds B♭. An E♭ alto sax reads C and sounds E♭. An F horn reads C and sounds F.</p>
+<div class="scroll"><table><thead><tr><th>Instrument</th><th>To write its part, go up from concert</th><th>Concert B♭ is written</th></tr></thead><tbody>
+<tr><td>Flute, oboe, trombone, tuba, mallets</td><td>No change</td><td>B♭</td></tr>
+<tr><td>B♭ clarinet, B♭ trumpet</td><td>Major 2nd</td><td>C</td></tr>
+<tr><td>Tenor sax, bass clarinet, treble clef euphonium</td><td>Major 9th (an octave and a 2nd)</td><td>C</td></tr>
+<tr><td>Alto sax</td><td>Major 6th</td><td>G</td></tr>
+<tr><td>Baritone sax</td><td>Major 6th plus an octave</td><td>G</td></tr>
+<tr><td>F horn</td><td>Perfect 5th</td><td>F</td></tr></tbody></table></div>
+<h3>Key signatures move too</h3>
+<p>B♭ instruments add two sharps to the concert key (or drop two flats). E♭ instruments add three. F horn adds one. That is why the band's concert B♭ scale has two flats for trombones, none for trumpets, one sharp for altos and one flat for horns.</p>
+<p>[[keys|BbM|See concert B♭ and what everyone reads]]</p>
+<h3>Why do it this way?</h3>
+<p>So that fingerings stay the same. A player who learns alto sax can pick up a tenor or a baritone, read the same page, and use the same fingers. The composer does the math so that the player does not have to.</p>
+<p>Anywhere you see a staff in this app, use the <b>Reading as</b> menu to see the page the way your instrument would. The sound stays at concert pitch.</p>`,
+    quiz: [['An alto sax reads C. What concert note do you hear?', ['C', 'E♭', 'B♭'], 1, 'It is an E♭ instrument, so its written C sounds E♭.'], ['The band tunes to concert B♭. What does the F horn read?', ['F', 'C', 'E♭'], 0, 'Go up a perfect 5th from B♭ and you land on F.']] },
+
+  { group: 'In the band room', title: 'Tuning a chord by ear', body: `
+<p>A keyboard makes a compromise. It splits the octave into twelve equal steps so that every key is usable, and as a result every interval except the octave is slightly off. Wind players, string players and singers can bend each note, so they can make a chord truly lock.</p>
+<h3>Hear the beats</h3>
+<p>When two notes are almost the same, you hear a slow wobble called <b>beats</b>. The closer they get, the slower the wobble. When it disappears, you are in tune.</p>
+<p>[[tune|beat:20|Quite sharp]] [[tune|beat:8|A little sharp]] [[tune|beat:3|Almost]] [[tune|beat:0|Matched]]</p>
+<h3>Why the 3rd of a major chord sits low</h3>
+<p>A pure major 3rd is about 14 cents <b>lower</b> than a piano's major 3rd. (A cent is one hundredth of a half step.) So the player on the 3rd of a major chord brings it down a hair until the buzz goes away.</p>
+<p>[[tune|equal:M|Major chord, piano tuning]] [[tune|just:M|Major chord, pure tuning]]</p>
+<div class="scroll"><table><thead><tr><th>Your note in the chord</th><th>Compared with a tuner</th></tr></thead><tbody>
+<tr><td>Root</td><td>Right on</td></tr><tr><td>5th</td><td>2 cents high</td></tr><tr><td>3rd of a major chord</td><td>14 cents low</td></tr><tr><td>3rd of a minor chord</td><td>16 cents high</td></tr><tr><td>7th of a dominant chord, when you want it to ring</td><td>31 cents low</td></tr></tbody></table></div>
+<p>[[tune|equal:m|Minor chord, piano tuning]] [[tune|just:m|Minor chord, pure tuning]] [[tune|equal:h|Dominant 7th, piano tuning]] [[tune|just:h|Dominant 7th, pure tuning]]</p>
+<h3>How to rehearse it</h3>
+<ol><li>Build from the bottom. Tuba or bass holds the root.</li><li>Add the 5th and make it beatless.</li><li>Add the 3rd last. Start it a little high and slide down until the chord goes quiet and wide.</li><li>Ask each player, "Which note of the chord do you have?" If they know the answer, they know which way to lean.</li></ol>
+<p>A tuner can show green while the chord still buzzes. The tuner is comparing you with a piano. Your ears are comparing you with the people beside you.</p>`,
+    quiz: [['You have the 3rd of a major chord and it buzzes. Which way do you usually adjust?', ['Up', 'Down', 'Play louder'], 1, 'A pure major 3rd is about 14 cents lower than the tuner says.'], ['What happens to the beats as two notes get closer in tune?', ['They speed up', 'They slow down and vanish', 'They get louder'], 1, 'The number of beats per second equals the difference in frequency, so a smaller difference means slower beats.']] },
+
+  { group: 'Composing', title: 'Pedal point and ostinato', body: `
+<p>Two ways to hold music together without a busy progression: keep one <b>note</b> the same, or keep one <b>pattern</b> the same.</p>
+<h3>Pedal point</h3>
+<p>One note, usually in the bass, stays while the chords change over it. The name comes from organists holding down a pedal with one foot.</p>
+<ul><li><b>Tonic pedal:</b> calm and rooted. [[play|C, F/C, G/C, C|Hear it]] [[lib|Tonic pedal|Study it]]</li>
+<li><b>Dominant pedal:</b> suspense before an arrival. [[play|G, C/G, Dm7/G, G7, C|Hear it]] [[lib|Dominant pedal|Study it]]</li>
+<li><b>Drone:</b> a pedal that lasts the whole piece, as with bagpipes. [[lib|Drone with shifting chords|Study it]]</li></ul>
+<h3>Ostinato</h3>
+<p>An ostinato is a short pattern that repeats stubbornly while other things change. The word is Italian for "obstinate." In pop it is called a riff or a loop. Holst's Mars runs on one rhythm in 5/4, and Pachelbel's Canon repeats the same eight bass notes from beginning to end.</p>
+<p>[[osti|Cm Ab Fm Cm|Same bass riff, changing chords]]</p>
+<h3>Try it with your section</h3>
+<ol><li>Low brass holds the 1 of the scale. Everyone else plays any note of the scale, moving slowly.</li><li>Now give the low brass a four note pattern instead, and keep it going.</li><li>Add one new layer every four measures. You have just written a film cue.</li></ol>`,
+    quiz: [['Which pedal is best for building suspense before a big arrival?', ['Tonic pedal', 'Dominant pedal', 'Neither'], 1, 'Holding 5 in the bass promises home without giving it.'], ['What is the difference between a pedal and an ostinato?', ['A pedal is one held note, an ostinato is a repeated pattern', 'They are the same', 'An ostinato is always in the bass'], 0, 'Either one can appear in any voice, but a pedal stays on one note and an ostinato repeats a figure.']] }
 ];
 
 /* ============================================================
@@ -1302,7 +1359,17 @@ const CLEFS = {
   treble8: { g: 'g8b', at: 10, b: 23, name: 'Treble clef, octave lower' }, treble8up: { g: 'g8a', at: 10, b: 37, name: 'Treble clef, octave higher' }, bass8: { g: 'f8b', at: 30, b: 11, name: 'Bass clef, octave lower' },
   soprano: { g: 'c', at: 0, b: 28, name: 'Soprano clef' }, mezzo: { g: 'c', at: 10, b: 26, name: 'Mezzo soprano clef' }, baritone: { g: 'f', at: 20, b: 20, name: 'Baritone clef' }
 };
-let S = { view: 'keys', key: 'CM', scale: 'major', sel: [0, 4], sev: false, chord: { ...parseSymbol('Am7') }, banks: starter(), ab: 1, form: [1, 2], pick: null, lib: 0, libKey: 'CM', q: '', lesson: 0, ans: {}, drill: 'quality', level: 1, stats: {}, typed: {}, selN: {}, tp: null, follow: true, favs: [], clef: 'treble', cclef: 'grand', scaleOct: 0, octs: { sid: '', o: {} }, sn: null, vn: null, modeView: 'home', trace: false, pace: 'medium', updown: false, libTab: 'all', libGroup: '', tempo: 92, vol: 70, style: 'fit', sound: 'piano', loop: false };
+// by = written note minus concert note, in fifths. semi = the same in half steps.
+const INST = {
+  concert: { name: 'Concert pitch', by: 0, semi: 0 }, trumpet: { name: 'B♭ trumpet or clarinet', by: 2, semi: 2, clef: 'treble' }, tenorsax: { name: 'B♭ tenor sax or bass clarinet', by: 2, semi: 14, clef: 'treble' }, euphtc: { name: 'Euphonium in treble clef', by: 2, semi: 14, clef: 'treble' },
+  alto: { name: 'E♭ alto sax', by: 3, semi: 9, clef: 'treble' }, bari: { name: 'E♭ baritone sax', by: 3, semi: 21, clef: 'treble' }, horn: { name: 'F horn or English horn', by: 1, semi: 7, clef: 'treble' }, ebcl: { name: 'E♭ clarinet', by: 3, semi: -3, clef: 'treble' }, acl: { name: 'A clarinet', by: -3, semi: 3, clef: 'treble' },
+  flute: { name: 'Flute, oboe or violin', by: 0, semi: 0, clef: 'treble' }, picc: { name: 'Piccolo', by: 0, semi: -12, clef: 'treble' }, lowbrass: { name: 'Trombone, euphonium, bassoon or cello', by: 0, semi: 0, clef: 'bass' }, tuba: { name: 'Tuba', by: 0, semi: 0, clef: 'bass', mid: 43 }, sbass: { name: 'String bass', by: 0, semi: 12, clef: 'bass' }, guitar: { name: 'Guitar', by: 0, semi: 12, clef: 'treble' }, viola: { name: 'Viola', by: 0, semi: 0, clef: 'alto' }
+};
+// What the player reads when the band is in this key. Keys past seven sharps or flats switch to the easier name.
+function written(key, id = S.inst) { const I = INST[id] || INST.concert, f0 = key ? key.f : 0; let by = I.by; if (f0 + by > 7) by -= 12; if (f0 + by < -7) by += 12; return { by, f: f0 + by, semi: I.semi }; }
+const readKey = (key, id) => keyOf(written(key, id).f, key.mode);
+const readName = (name, by) => by ? name.replace(/^[A-G][♯♭x]*/, t => nm(tame(parseNote(t) + by))).replace(/\/([A-G][♯♭x]*)$/, (_, t) => '/' + nm(tame(parseNote(t) + by))) : name;
+let S = { view: 'keys', key: 'CM', scale: 'major', sel: [0, 4], sev: false, chord: { ...parseSymbol('Am7') }, banks: starter(), ab: 1, form: [1, 2], pick: null, lib: 0, libKey: 'CM', q: '', lesson: 0, ans: {}, drill: 'quality', level: 1, stats: {}, typed: {}, selN: {}, tp: null, follow: true, favs: [], clef: 'treble', cclef: 'grand', inst: 'concert', label: 'names', oct: 0, octs: { sid: '', o: {} }, sn: null, vs: null, libe: null, modeView: 'home', trace: false, pace: 'medium', updown: false, libTab: 'all', libGroup: '', tempo: 92, vol: 70, style: 'fit', sound: 'piano', loop: false };
 const UNDO = [];
 const store = { get() { try { return JSON.parse(localStorage.getItem('tonal-theory-2')); } catch (e) { return null; } }, set() { try { localStorage.setItem('tonal-theory-2', JSON.stringify(S)); } catch (e) { } } };
 const okV = v => Array.isArray(v) && v.length && v.length < 13 && v.every(x => x && Number.isInteger(x.n) && Number.isInteger(x.m) && x.m > 20 && x.m < 109 && pcOf(x.n) === mod(x.m, 12)) ? v.map(x => ({ n: x.n, m: x.m })) : undefined;
@@ -1329,7 +1396,8 @@ function adopt(d) { // accept saved data only if it has the right shape
   if (!LESSONS[next.lesson]) next.lesson = 0; if (!PRESETS[next.lib] && !next.favs.some(f => f.u && f.u === next.lib)) next.lib = 0;
   if (!VIEWS.some(v => v[0] === next.view)) next.view = 'keys';
   for (const k of ['typed', 'stats', 'ans', 'selN']) if (!next[k] || typeof next[k] !== 'object') next[k] = {};
-  if (!CLEFS[next.clef]) next.clef = 'treble'; if (!CLEFS[next.cclef]) next.cclef = 'grand'; if (!next.octs || typeof next.octs.o !== 'object') next.octs = { sid: '', o: {} }; next.scaleOct = Math.max(-2, Math.min(2, next.scaleOct | 0)); next.sn = next.vn = null; if (next.chord.v) next.chord.v = okV(next.chord.v);
+  if (!INST[next.inst]) next.inst = 'concert'; if (!['names', 'solfege', 'degrees'].includes(next.label)) next.label = 'names';
+  if (!CLEFS[next.clef]) next.clef = 'treble'; if (!CLEFS[next.cclef]) next.cclef = 'grand'; if (!next.octs || typeof next.octs.o !== 'object') next.octs = { sid: '', o: {} }; next.oct = Math.max(-2, Math.min(2, next.oct | 0)); next.sn = next.vs = next.libe = null; if (next.chord.v) next.chord.v = okV(next.chord.v);
   S = next; S.pick = null; S.tp = null; return true;
 }
 const K = () => keyById(S.key);
@@ -1355,8 +1423,9 @@ function audio() {
 }
 const WAVES = {};
 const wave = k => WAVES[k] || (WAVES[k] = (() => { const p = { piano: [0, 1, .55, .32, .16, .1, .06, .04, .02], organ: [0, 1, .7, .35, .5, .02, .2, .02, .18], strings: [0, 1, .6, .45, .3, .24, .18, .14, .1, .08, .06] }[k]; return AC.createPeriodicWave(new Float32Array(p.length), new Float32Array(p)); })());
-function tone(m, at, dur, vel = 1) {
-  const o = AC.createOscillator(), g = AC.createGain(), f = AC.createBiquadFilter(), hz = 440 * Math.pow(2, (m - 69) / 12), k = S.sound;
+function tone(m, at, dur, vel = 1, kind) {
+  m += 12 * S.oct;
+  const o = AC.createOscillator(), g = AC.createGain(), f = AC.createBiquadFilter(), hz = 440 * Math.pow(2, (m - 69) / 12), k = kind || S.sound;
   o.setPeriodicWave(wave(k)); o.frequency.value = hz; f.type = 'lowpass';
   const v = .15 * vel * (m < 52 ? 1.25 : 1), end = at + dur;
   g.gain.setValueAtTime(0.0001, at);
@@ -1396,7 +1465,7 @@ async function playItems(items, tag, bpm = S.tempo, loop = false) {
   PLAY.on = true; PLAY.tag = tag; transport();
   do for (let i = 0; i < items.length; i++) {
     const it = items[i];
-    for (const [m, s, l, v] of it.ev) tone(m, t + s * spb, l * spb * .96, v);
+    for (const [m, s, l, v, kind] of it.ev) tone(m, t + s * spb, l * spb * .96, v, kind);
     PLAY.i = i; hot();
     t += it.beats * spb;
     await new Promise(r => setTimeout(r, Math.max(0, (t - a.currentTime) * 1000 - 40)));
@@ -1477,13 +1546,14 @@ function sigSpots(f, b) {
   return p.map(x => x > 9 ? x - 7 : x < 0 ? x + 7 : x);
 }
 // groups: [{notes:[{n,m,c,hit,on}], top, bottom, cls}]   hit makes a note clickable and draggable
-function staff({ key, groups = [], clef = 'treble', tag = '', gap = 0, label = 'Notation', whole = clef === 'grand', zoom = 1, ctx = '' }) {
+function staff({ key, groups = [], clef = 'treble', tag = '', gap = 0, label = 'Notation', whole = clef === 'grand', zoom = 1, ctx = '', idp = 'nt', fixed = false }) {
+  if (!fixed) { const W = written(key); if (S.oct || W.by || W.semi) groups = groups.map(g => ({ ...g, notes: g.notes.map(z => ({ ...z, n: tame(z.n + W.by), m: z.m + W.semi + 12 * S.oct })) })); if (key) key = { f: W.f }; }
   const f = key ? key.f : 0, grand = clef === 'grand', hw = whole ? 16.9 : 11.8, head = whole ? 'w' : 'q';
   const parts = (grand ? ['treble', 'bass'] : [clef]).map(k => ({ ...CLEFS[k], k, ns: groups.map(g => g.notes.map(z => ({ ...z, p: posOf(z.n, z.m) })).filter(z => !grand || (k === 'treble') === (z.m >= 60 || (!z.bass && !z.own && z.m >= 57))).sort((x, y) => x.p - y.p)) }));
   let y = groups.some(g => g.top) ? 34 : 6;
   for (const q of parts) { const all = q.ns.flat().map(z => z.p), hi = Math.max(q.b + 8, ...all), lo = Math.min(q.b, ...all); y += Math.max(30, (hi - q.b - 8) * 5 + 14); q.y = y; y += 40 + Math.max(grand && q.k === 'treble' ? 20 : 30, (q.b - lo) * 5 + 12); }
   const lead = 46 + Math.abs(f) * 11 + 14, w = gap || (whole ? 104 : 54), W = lead + Math.max(groups.length, 1) * w + 12, hasB = groups.some(g => g.bottom), H = y + (hasB ? 22 : 0);
-  let h = `<svg class="staff" viewBox="0 0 ${W} ${H}" width="${W * zoom}" height="${H * zoom}" ${ctx ? `role="group" data-zoom="${zoom}"` : 'role="img"'} aria-label="${esc(label)}, ${CLEFS[clef].name.toLowerCase()}">`;
+  let h = `<svg class="staff" viewBox="0 0 ${W} ${H}" width="${W * zoom}" height="${H * zoom}" ${ctx || groups.some(g => g.ctx) ? 'role="group"' : 'role="img"'} aria-label="${esc(label)}, ${CLEFS[clef].name.toLowerCase()}">`;
   const sigs = sigNotes(f), sigAcc = L => { const s = sigs.find(n => letterOf(n) === L); return s == null ? 0 : accOf(s); };
   for (const q of parts) {
     h += [0, 10, 20, 30, 40].map(d => `<line x1="4" x2="${W - 4}" y1="${q.y + d}" y2="${q.y + d}" stroke="#64748b"/>`).join('') + gl(q.g, 10, q.y + 40 - q.at);
@@ -1500,7 +1570,7 @@ function staff({ key, groups = [], clef = 'treble', tag = '', gap = 0, label = '
       const cols = []; for (const z of [...ns].reverse()) { const ac = accOf(z.n); if (ac === sigAcc(letterOf(z.n))) continue; let c = 0; while (cols[c] != null && cols[c] - z.p < 6) c++; cols[c] = z.p; const k = { 0: 'n', 1: 's', 2: 'x', '-1': 'b', '-2': 'bb' }[ac]; if (k) h += gl(k, x - 4 - GLYPH[k][1] - c * 11, Y(z.p), z.c || '#f1f5f9'); }
       for (const z of ns) {
         const mark = z.on ? `<ellipse cx="${z.x + hw / 2}" cy="${Y(z.p)}" rx="${hw / 2 + 5}" ry="8.5" fill="none" stroke="#fde047" stroke-width="2"/>` : '', dot = gl(head, z.x, Y(z.p), z.on ? '#fde047' : z.c || '#f1f5f9', 'nh');
-        h += z.hit == null ? dot : `<g class="nt" role="button" tabindex="0" id="nt-${ctx}-${z.hit}" data-note="${ctx}:${z.hit}" aria-pressed="${!!z.on}" aria-label="${pitch(z)}. Drag, or use the up and down arrow keys, to move it"><rect x="${x - 10}" y="${Y(z.p) - 5}" width="${hw * 2 + 20}" height="10" fill="transparent"/>${mark}${dot}</g>`;
+        h += z.hit == null ? dot : `<g class="nt" role="button" tabindex="0" id="${idp}-${g.ctx || ctx}-${z.hit}" data-note="${g.ctx || ctx}:${z.hit}" aria-pressed="${!!z.on}" aria-label="${nm(z.n) + octOf(z.n, z.m)}. Drag, or use the up and down arrow keys, to move it"><rect x="${x - 10}" y="${Y(z.p) - 5}" width="${hw * 2 + 20}" height="10" fill="transparent"/>${mark}${dot}</g>`;
       }
     }
     if (g.top) h += `<text x="${x + 8}" y="22" text-anchor="middle" font-size="17" font-weight="700" fill="#f1f5f9">${esc(g.top)}</text>`;
@@ -1509,9 +1579,11 @@ function staff({ key, groups = [], clef = 'treble', tag = '', gap = 0, label = '
   });
   return `<div class="scroll">${h}</svg></div>`;
 }
-const pitch = z => nm(z.n) + octOf(z.n, z.m);
-const clefPick = id => `<label for="${id}">Clef</label><select id="${id}">${Object.entries(CLEFS).map(([k, c]) => `<option value="${k}" ${S[id] === k ? 'selected' : ''}>${c.name}</option>`).join('')}</select>`;
-const chordStaff = (chs, key, tag) => { const V = voiceAll(chs, key), R = romans(chs, key); return staff({ key, clef: S.cclef, whole: true, tag, label: 'Chords in notation', groups: chs.map((c, i) => ({ top: R[i].b.name, bottom: R[i].text, color: `var(--${R[i].fn})`, notes: [{ ...V[i].bass, bass: true, own: V[i].own }, ...V[i].up.map(z => ({ ...z, own: V[i].own }))] })) }); };
+const pitch = (z, key = K()) => { const W = written(key), n = tame(z.n + W.by), m = z.m + W.semi + 12 * S.oct; return nm(n) + octOf(n, m); };
+const readLine = key => S.inst === 'concert' ? '' : `<p class="small soft" style="margin:6px 0">${INST[S.inst].by ? `When the band is in concert ${key.name}, this player reads <b>${readKey(key).name}</b>.` : `Written for ${INST[S.inst].name.toLowerCase().replace('string bass', 'string bass')}${INST[S.inst].semi ? `, which sounds ${INST[S.inst].semi > 0 ? 'an octave lower' : 'an octave higher'} than written` : ', at concert pitch'}.`} You still hear concert pitch.</p>`;
+const octPick = id => `<span class="oct" role="group" aria-label="Octave for the whole app"><span class="soft small">Octave</span><button class="btn sm" id="${id}-dn" data-act="oct" data-v="-1" aria-label="Everything an octave lower" ${S.oct < -1 ? 'disabled' : ''}>−</button><b>${S.oct > 0 ? '+' : S.oct < 0 ? '−' : ''}${Math.abs(S.oct)}</b><button class="btn sm" id="${id}-up" data-act="oct" data-v="1" aria-label="Everything an octave higher" ${S.oct > 1 ? 'disabled' : ''}>+</button></span>`;
+const clefPick = id => `<label for="${id}i">Reading as</label><select id="${id}i">${Object.entries(INST).map(([k, c]) => `<option value="${k}" ${S.inst === k ? 'selected' : ''}>${c.name}</option>`).join('')}</select><label for="${id}">Clef</label><select id="${id}">${Object.entries(CLEFS).map(([k, c]) => `<option value="${k}" ${S[id] === k ? 'selected' : ''}>${c.name}</option>`).join('')}</select>${octPick(id + 'o')}`;
+const chordStaff = (chs, key, tag, cx) => { const V = voiceAll(chs, key), R = romans(chs, key); return staff({ key, clef: S.cclef, whole: true, tag, idp: 'st', zoom: cx ? 1.2 : 1, label: 'Chords in notation', groups: chs.map((c, i) => ({ top: readName(R[i].b.name, written(key).by), bottom: R[i].text, color: `var(--${R[i].fn})`, ctx: cx ? cx + i : '', notes: (cx ? getV(X(cx + i)) : [V[i].bass, ...V[i].up]).map((z, j) => ({ ...z, bass: j === 0 && !V[i].own, own: V[i].own, hit: cx ? j : null, on: cx && vsel(cx + i) === j })) })) }); };
 function piano(sel, bassPc, act = 'labn') {
   let w = '', b = '', x = 0; const BL = { 1: 1, 3: 1, 6: 1, 8: 1, 10: 1 };
   const first = sel.length ? climb([...sel].sort((a, z) => mod(pcOf(a) - bassPc, 12) - mod(pcOf(z) - bassPc, 12)), 0) : [];
@@ -1673,8 +1745,8 @@ const selNote = pc => S.selN[pc] != null ? S.selN[pc] : spellIn(K(), S.scale, pc
 // The written pitch of every note in the scale: a sensible octave for the clef, plus any octaves the user changed
 const octsNow = () => S.octs.sid === S.scale ? S.octs.o : {};
 function scaleMidis() {
-  const ns = scaleRun(), mid = { grand: 71, treble: 71, bass: 50, alto: 60, tenor: 57, treble8: 59, treble8up: 83, bass8: 38, soprano: 67, mezzo: 64, baritone: 53 }[S.clef];
-  const t = near(pcOf(ns[0]), mid - 5, 24, 90) + S.scaleOct * 12, o = octsNow();
+  const ns = scaleRun(), mid = { grand: 71, treble: 71, bass: 50, alto: 60, tenor: 57, treble8: 59, treble8up: 83, bass8: 38, soprano: 67, mezzo: 64, baritone: 53 }[S.clef], I = INST[S.inst];
+  const t = near(pcOf(ns[0]), (I.mid || mid) - I.semi - 5, 24, 90), o = octsNow();
   return climb(ns, t).map((m, i) => Math.max(24, Math.min(103, m + 12 * (o[i] || 0)))).map((m, i) => near(pcOf(ns[i]), m, 21, 108));
 }
 function setOct(i, o) { const c = { ...octsNow() }; o = Math.max(-3, Math.min(3, o)); if (o) c[i] = o; else delete c[i]; S.octs = { sid: S.scale, o: c }; }
@@ -1733,16 +1805,25 @@ PAGE.keys = () => {
   <p class="small mute" style="margin-top:6px">${same ? `All seven use the notes of ${nm(tame(parent))} major. Only the home note moves.` : `All seven start on ${nm(key.tonic)}. Watch the notes on the circle change.`}</p></div>
   <div class="row"><label for="scale">Beyond the seven</label><select id="scale"><option value="" ${SC.g === 'modes' ? 'selected' : ''}>Everyday and abstract scales</option>${SCALE_GROUPS.filter(x => x[0] !== 'modes').map(([g, n]) => `<optgroup label="${n}">${Object.entries(SCALES).filter(([, v]) => v.g === g).map(([i, v]) => `<option value="${i}" ${i === sid ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</optgroup>`).join('')}</select></div>
   <div class="row">${playBtn('scale', 'Play scale', 'scaleplay', 'go')}<button class="btn ${S.trace ? 'on' : ''}" data-act="trace" aria-pressed="${S.trace}">Show pattern</button><button class="btn ${S.updown ? 'on' : ''}" data-act="updown" aria-pressed="${S.updown}">Up and down</button><label for="pace" class="sr">Speed</label><select id="pace">${[['slow', 'Slow'], ['medium', 'Medium'], ['fast', 'Fast']].map(x => `<option value="${x[0]}" ${x[0] === S.pace ? 'selected' : ''}>${x[1]}</option>`).join('')}</select></div>
-  <div><div class="row" style="margin-bottom:6px">${clefPick('clef')}<span class="soft small">Whole scale</span><button class="btn sm" data-act="soct" data-v="-1" ${S.scaleOct < -1 ? 'disabled' : ''}>Octave down</button><button class="btn sm" data-act="soct" data-v="1" ${S.scaleOct > 1 ? 'disabled' : ''}>Octave up</button></div>
-  ${staff({ key, clef: S.clef, tag: 'scale', whole: false, ctx: 'scale', label: title + ' scale', groups: scaleRun().map((n, i) => ({ notes: [{ n, m: run[i], hit: i, on: S.sn === i, c: S.sel.includes(pcOf(n)) ? (pcOf(n) === pcOf(key.tonic) ? '#34d399' : '#38bdf8') : null }], bottom: nm(n) })) })}
-  <div class="row" style="margin:4px 0 10px">${S.sn != null && run[S.sn] ? `<b>${pitch({ n: scaleRun()[S.sn], m: run[S.sn] })}</b><button class="btn sm" data-act="noct" data-v="-1">Octave down</button><button class="btn sm" data-act="noct" data-v="1">Octave up</button>` : '<span class="small mute">Click a note on the staff to change its octave, or drag it up or down.</span>'}${Object.keys(octsNow()).length || S.scaleOct ? '<button class="btn sm" data-act="octreset">Reset octaves</button>' : ''}</div><p class="small mute">${SCALES[sid].feel}</p></div>
+  <div><div class="row" style="margin-bottom:6px">${clefPick('clef')}</div>
+  ${staff({ key, clef: S.clef, tag: 'scale', whole: false, ctx: 'scale', label: title + ' scale', groups: scaleRun().map((n, i) => ({ notes: [{ n, m: run[i], hit: i, on: S.sn === i, c: S.sel.includes(pcOf(n)) ? (pcOf(n) === pcOf(key.tonic) ? '#34d399' : '#38bdf8') : null }], bottom: S.label === 'solfege' ? (DEGREES[n - key.tonic] || [''])[0] : S.label === 'degrees' ? degLabel(n - key.tonic, key.mode) : nm(tame(n + written(key).by)) })) })}${readLine(key)}
+  <div class="row" style="margin:4px 0 10px"><label for="slabel" class="sr">Names under the notes</label><select id="slabel">${[['names', 'Note names'], ['solfege', 'Solfège'], ['degrees', 'Scale degrees']].map(o => `<option value="${o[0]}" ${o[0] === S.label ? 'selected' : ''}>${o[1]}</option>`).join('')}</select>${S.sn != null && run[S.sn] ? `<b>${pitch({ n: scaleRun()[S.sn], m: run[S.sn] })}</b><button class="btn sm" data-act="noct" data-v="-1">Octave down</button><button class="btn sm" data-act="noct" data-v="1">Octave up</button><button class="btn sm on" data-act="unpick">Deselect</button>` : '<span class="small mute">Click a note on the staff to change its octave, or drag it up or down.</span>'}${Object.keys(octsNow()).length ? '<button class="btn sm" data-act="octreset">Reset octaves</button>' : ''}</div><p class="small mute">${SCALES[sid].feel}</p></div>
   <div class="panel"><div class="row" style="justify-content:space-between;margin-bottom:12px"><h3>${sel.length ? 'Your notes in this key' : 'Explore a note'}</h3>${sel.length ? '<button class="btn sm" data-act="clearsel">Clear notes</button>' : ''}</div>${inspect()}</div></div></div>
   <section style="margin-top:34px"><div class="row" style="justify-content:space-between"><h3 style="font-size:24px">Chords that live in ${sc.length === 7 ? title : key.name}</h3><button class="btn sm ${S.sev ? 'on' : ''}" data-act="sev" aria-pressed="${S.sev}">Show 7ths</button></div><p class="soft" style="margin:4px 0 12px">Click one to hear it and add it to your chord bank.${sc.length !== 7 ? ` ${title} does not have seven notes, so these come from ${key.name}.` : key.mode === 'minor' && sid === 'minor' ? ' Composers in minor usually borrow V and vii° from harmonic minor. Switch the scale to see them.' : ''}</p><div class="tiles" style="grid-template-columns:repeat(auto-fill,minmax(130px,1fr))">${dia.map(c => chordBtn(c, key, identify(c, key).best.tones.map(t => nm(t.n)).join(' '))).join('')}</div></section>
+  <section style="margin-top:30px"><h3 style="font-size:24px">What each section of the band reads</h3><p class="soft" style="margin:4px 0 12px">When you call concert ${key.name}, these are the keys on their music stands.</p><div class="tiles" style="grid-template-columns:repeat(auto-fill,minmax(210px,1fr))">${[['flute', 'Flute, oboe, low brass, tuba, mallets'], ['trumpet', 'Trumpet, clarinet, tenor sax, bass clarinet'], ['alto', 'Alto sax, baritone sax'], ['horn', 'F horn']].map(([i, who]) => { const r = readKey(key, i); return `<div class="ch" style="cursor:default"><b>${r.name}</b><span class="soft small">${sigText(r.f)}</span><small>${who}</small></div>`; }).join('')}</div></section>
   <section style="margin:30px 0"><h3 style="font-size:24px">Related keys</h3><div class="row" style="margin-top:12px">${[[rel, 'relative, same notes'], [par, 'parallel, same home'], ...nb.map(k => [k, 'neighbor, one note different']), [twin, 'same sound, new spelling']].filter(x => x[0]).map(([k, t]) => `<button class="btn" data-act="key" data-v="${k.id}">${k.name} <span class="mute" style="font-weight:400">${t}</span></button>`).join('')}</div></section>`;
 };
 
 /* ---------- voicing editor ---------- */
-const VCTX = { lab: { get: () => S.chord, key: () => K(), set: c => S.chord = c, all: () => [S.chord], i: () => 0 }, bank: { get: () => bank().chords[S.pick], key: () => keyById(bank().key), set: c => bank().chords[S.pick] = c, all: () => bank().chords, i: () => S.pick } };
+// X('lab') is the chord lab's chord, X('b2') the third chord of the open bank, X('l2') the third chord of the open library entry
+function X(name) {
+  if (name === 'lab') return { name, get: () => S.chord, key: K, set: c => S.chord = c, all: () => [S.chord], i: () => 0 };
+  const n = +name.slice(1), lib = name[0] === 'l', L = lib ? libNow() : null;
+  if (lib) return { name, octs: true, get: () => L.chs[n], key: () => L.key, set: c => { L.chs[n] = c; const k = libKeyNow(L); if (!S.libe || S.libe.k !== k) S.libe = { k, c: {} }; S.libe.c[n] = c; }, all: () => L.chs, i: () => n };
+  return { name, bank: true, get: () => bank().chords[n], key: () => keyById(bank().key), set: c => bank().chords[n] = c, all: () => bank().chords, i: () => n };
+}
+const libKeyNow = L => S.lib + '|' + L.key.id;
+const vsel = name => S.vs && S.vs.x === name ? S.vs.i : null, pickN = (name, i) => S.vs = i == null ? null : { x: name, i };
 const getV = x => { const c = x.get(); if (c.v) return c.v.map(z => ({ ...z })); const v = voiceAll(x.all(), x.key())[x.i()]; return [v.bass, ...v.up].map(z => ({ n: z.n, m: z.m })); };
 function setV(x, v) { // the notes on the staff decide everything: bass, inversion, and even the chord's name
   const c = x.get(), low = v.reduce((a, z) => z.m < a.m ? z : a), set = a => uniq(a.map(pcOf)).sort((p, q) => p - q).join(), same = set(c.notes) === set(v.map(z => z.n));
@@ -1755,12 +1836,13 @@ function stepNote(z, k, key) {
   return { n, m: midiOf(n, Math.floor(p / 7)) };
 }
 function halfNote(z, d, key) { const m = z.m + d; return { n: spellIn(key, key.mode, mod(m, 12)), m }; }
-const inRange = z => z.m >= 28 && z.m <= 96;
+const inRange = z => z.m >= 21 && z.m <= 100; // the bottom of the piano, so low brass has room
 function moveV(x, how, dir, only) { // how: 'half' or a number of staff steps
-  const v = getV(x), key = x.key(), pickd = only != null ? only : v[S.vn] ? S.vn : null;
+  const v = getV(x), key = x.key(), sel = vsel(x.name), pickd = only != null ? only : v[sel] ? sel : null;
   let nv = v.map((z, i) => pickd != null && i !== pickd ? z : how === 'half' ? halfNote(z, dir, key) : stepNote(z, how * dir, key));
+  // If the spot is taken, keep going the same way to the next free one instead of refusing
+  if (pickd != null) { let z = nv[pickd], hops = 0; const taken = () => nv.some((q, i) => i !== pickd && q.m === z.m); while (taken() && inRange(z) && hops++ < 24) z = how === 'half' ? halfNote(z, dir, key) : stepNote(z, how % 7 === 0 ? how * dir : dir, key); if (hops && inRange(z)) { nv = nv.map((q, i) => i === pickd ? z : q); toast(`That spot was taken, so it went on to ${pitch(z, key)}`); } }
   if (!nv.every(inRange)) return toast('That is as far as it goes'), false;
-  if (pickd != null && nv.some((z, i) => i !== pickd && z.m === nv[pickd].m)) return toast('Another note is already there'), false;
   if (how === 'half') { const t = identify({ ...makeChord(nv.map(z => z.n), nv.reduce((a, z) => z.m < a.m ? z : a).n), soft: true }, key).best.tones; nv = nv.map(z => ({ n: t.find(q => pcOf(q.n) === pcOf(z.n)).n, m: z.m })); } // spell the result the way its chord would be written
   setV(x, nv); return true;
 }
@@ -1768,31 +1850,37 @@ const degsOf = c => { const b = identify(c, null).best; return p => { const t = 
 function invert(x, k) { // k counts chord members: 0 root, 1 the 3rd, 2 the 5th, 3 the 7th
   const c = x.get(), b = identify(c, x.key()).best, o = invTones(b), first = o[k]; if (!first) return;
   const pcs = b.tones.map(t => t.n).sort((p, q) => mod(pcOf(p) - pcOf(first.n), 12) - mod(pcOf(q) - pcOf(first.n), 12)), low = Math.min(...getV(x).map(z => z.m));
-  const m = climb(pcs, near(pcOf(first.n), Math.max(48, Math.min(60, low)), 41, 67)); S.vn = null; setV(x, pcs.map((n, i) => ({ n, m: m[i] })));
+  let r = low; while (mod(r, 12) !== pcOf(b.root)) r--; // stay in the octave the player chose, however low
+  let s = Math.max(21, r); while (mod(s, 12) !== pcOf(first.n)) s++; const m = climb(pcs, s); S.vs = null; setV(x, pcs.map((n, i) => ({ n, m: m[i] })));
 }
 const invTones = b => [[0], [4, -3, -1, 2], [1, -6, 8], [-2, 5, -9]].map((set, i) => i === 1 ? b.tones.find(t => set.slice(0, 2).includes(t.iv)) || b.tones.find(t => t.iv === (b.t.third === 'sus4' ? -1 : b.t.third === 'sus2' ? 2 : 99)) : b.tones.find(t => set.includes(t.iv)));
 function shape(x, how) {
-  const v = getV(x).sort((p, q) => p.m - q.m), low = v[0], ns = uniqPc(v.map(z => z.n)), m = climb(ns.sort((p, q) => mod(pcOf(p) - pcOf(low.n), 12) - mod(pcOf(q) - pcOf(low.n), 12)), Math.max(43, Math.min(64, low.m)) === low.m ? low.m : near(pcOf(low.n), 52, 43, 64));
+  const v = getV(x).sort((p, q) => p.m - q.m), low = v[0], ns = uniqPc(v.map(z => z.n)), m = climb(ns.sort((p, q) => mod(pcOf(p) - pcOf(low.n), 12) - mod(pcOf(q) - pcOf(low.n), 12)), low.m);
   const c = ns.map((n, i) => ({ n, m: m[i] })), L = c.length;
   if (how === 'open' && L > 2) for (let i = 1; i < L; i += 2) c[i].m += 12;
   if (how === 'drop2' && L > 3) c[L - 2].m -= 12;
   if (how === 'drop3' && L > 3) c[L - 3].m -= 12;
   if (how === 'wide') c[0].m -= 12;
   if (!c.every(inRange)) return toast('That shape will not fit in this octave. Move the chord first');
-  S.vn = null; setV(x, c);
+  S.vs = null; setV(x, c);
+}
+function noteBar(cx) {
+  const s = S.vs; if (!s || s.x[0] !== cx || !/^[bl]\d+$/.test(s.x)) return cx === 'l' ? '<p class="small mute">Click any note to change its octave, or drag it up or down.</p>' : '<p class="small mute">Click any note to move it, or drag it up or down.</p>';
+  const x = X(s.x), c = x.get(), z = c && getV(x)[s.i]; if (!z) return ''; const mv = (h, d, t) => `<button class="btn sm" data-act="vmove" data-x="${s.x}" data-v="${h}" data-d="${d}">${t}</button>`;
+  return `<div class="row"><b>${pitch(z, x.key())}</b><span class="soft small">in ${esc(identify(c, x.key()).best.name)}</span>${mv(7, -1, 'Octave down')}${mv(7, 1, 'Octave up')}${x.octs ? '' : mv(1, -1, 'Step down') + mv(1, 1, 'Step up')}<button class="btn sm on" data-act="unpick">Deselect</button></div>`;
 }
 function voicer(id) {
-  const x = VCTX[id], c = x.get(), key = x.key(), v = getV(x), b = identify(c, key).best, deg = degsOf(c), order = v.map((z, i) => ({ ...z, i })).sort((p, q) => p.m - q.m), pick = v[S.vn] ? S.vn : null, inv = invTones(b);
+  const x = X(id), c = x.get(), key = x.key(), v = getV(x), b = identify(c, key).best, deg = degsOf(c), order = v.map((z, i) => ({ ...z, i })).sort((p, q) => p.m - q.m), pick = v[vsel(id)] ? vsel(id) : null, inv = invTones(b);
   const low = order[0], names = ['Root position', '1st inversion', '2nd inversion', '3rd inversion'], gaps = order.slice(1).map((z, i) => { const d = z.m - order[i].m, iv = interval(order[i].n, z.n); return d === 12 ? 'octave' : iv.name + (d > 12 ? ' plus an octave' : ''); });
-  const mv = (dir, word) => `<div class="row"><span class="soft small" style="width:44px">${word}</span>${[['half', 'Half step'], [1, 'Step'], [2, '3rd'], [3, '4th'], [4, '5th'], [7, 'Octave']].map(([h, n]) => `<button class="btn sm" id="mv-${id}-${dir}-${h}" data-act="vmove" data-x="${id}" data-v="${h}" data-d="${dir}" aria-label="Move ${pick == null ? 'whole chord' : pitch(v[pick])} ${word.toLowerCase()} a ${n.toLowerCase()}">${n}</button>`).join('')}</div>`;
+  const mv = (dir, word) => `<div class="row"><span class="soft small" style="width:44px">${word}</span>${[[7, 'Octave'], ['half', 'Half step'], [1, 'Step'], [2, '3rd'], [3, '4th'], [4, '5th']].map(([h, n]) => `<button class="btn sm" id="mv-${id}-${dir}-${h}" data-act="vmove" data-x="${id}" data-v="${h}" data-d="${dir}" aria-label="Move ${pick == null ? 'whole chord' : pitch(v[pick], key)} ${word.toLowerCase()} a ${n.toLowerCase()}">${n}</button>`).join('')}</div>`;
   return `<div class="voicer"><div class="row"><h3 style="margin-right:4px">Shape the voicing</h3>${clefPick('cclef')}</div>
   <div class="row" style="margin-top:10px">${inv.map((t, k) => t ? `<button class="btn sm ${pcOf(t.n) === pcOf(low.n) ? 'on' : ''}" data-act="vinv" data-x="${id}" data-v="${k}" aria-pressed="${pcOf(t.n) === pcOf(low.n)}">${names[k]}</button>` : '').join('')}</div>
   <div class="row" style="margin-top:8px">${[['close', 'Close'], ['open', 'Open'], ...(uniqPc(v.map(z => z.n)).length > 3 ? [['drop2', 'Drop 2'], ['drop3', 'Drop 3']] : []), ['wide', 'Low bass']].map(([k, n]) => `<button class="btn sm" data-act="vshape" data-x="${id}" data-v="${k}">${n}</button>`).join('')}${c.v ? `<button class="btn sm" data-act="vauto" data-x="${id}">Automatic voicing</button>` : ''}</div>
-  <div style="margin-top:6px">${staff({ key, clef: S.cclef, whole: true, gap: 130, zoom: 1.6, ctx: id, label: b.name + ' voicing', groups: [{ notes: v.map((z, i) => ({ ...z, own: true, hit: i, on: pick === i })) }] })}</div>
-  <div class="row"><button class="btn sm ${pick == null ? 'on' : ''}" data-act="vpick" data-x="${id}" data-v="" aria-pressed="${pick == null}">Whole chord</button>${order.map(z => `<button class="btn sm ${pick === z.i ? 'on' : ''}" data-act="vpick" data-x="${id}" data-v="${z.i}" aria-pressed="${pick === z.i}">${pitch(z)} <span class="mute" style="font-weight:400">${deg(pcOf(z.n))}</span></button>`).join('')}</div>
+  <div style="margin-top:6px">${staff({ key, clef: S.cclef, whole: true, gap: 130, zoom: 1.6, ctx: id, label: b.name + ' voicing', groups: [{ notes: v.map((z, i) => ({ ...z, own: true, hit: i, on: pick === i })) }] })}${readLine(key)}</div>
+  <div class="row"><button class="btn sm ${pick == null ? 'on' : ''}" data-act="vpick" data-x="${id}" data-v="" aria-pressed="${pick == null}">${pick == null ? 'Whole chord' : 'Deselect note'}</button>${order.map(z => `<button class="btn sm ${pick === z.i ? 'on' : ''}" data-act="vpick" data-x="${id}" data-v="${z.i}" aria-pressed="${pick === z.i}">${pitch(z, key)} <span class="mute" style="font-weight:400">${deg(pcOf(z.n))}</span></button>`).join('')}</div>
   <div style="display:grid;gap:6px;margin-top:10px">${mv(1, 'Up')}${mv(-1, 'Down')}</div>
-  <div class="row" style="margin-top:8px">${pick != null ? `<button class="btn sm" data-act="vdouble" data-x="${id}">Double it an octave up</button>${v.length > 2 ? `<button class="btn sm" data-act="vdrop" data-x="${id}">Remove this note</button>` : ''}` : ''}<button class="btn sm" data-act="vplay" data-x="${id}">Hear voicing</button></div>
-  <p class="small mute" style="margin-top:8px">${gaps.length ? `From the bottom up: ${gaps.join(', ')}. ` : ''}Drag any note, or tap one and use the buttons. Steps, 3rds, 4ths and 5ths stay in ${key.name}.</p></div>`;
+  <div class="row" style="margin-top:8px">${pick != null ? `<button class="btn sm" data-act="vdouble" data-x="${id}" data-v="-1">Double it an octave down</button><button class="btn sm" data-act="vdouble" data-x="${id}" data-v="1">Double it an octave up</button>${v.length > 2 ? `<button class="btn sm" data-act="vdrop" data-x="${id}">Remove this note</button>` : ''}` : ''}<button class="btn sm" data-act="vplay" data-x="${id}">Hear voicing</button></div>
+  <p class="small mute" style="margin-top:8px">${gaps.length ? `From the bottom up: ${gaps.join(', ')}. ` : ''}Drag any note, or tap one and use the buttons. Tap it again, or anywhere empty, to let go. Steps, 3rds, 4ths and 5ths stay in ${key.name}.</p></div>`;
 }
 const QUAL = [['', 'Major'], ['m', 'Minor'], ['dim', 'Diminished'], ['aug', 'Augmented'], ['sus4', 'Sus 4'], ['sus2', 'Sus 2'], ['maj7', 'Major 7'], ['7', 'Dominant 7'], ['m7', 'Minor 7'], ['m7b5', 'Half dim'], ['dim7', 'Dim 7'], ['m(maj7)', 'Minor maj 7'], ['6', 'Sixth'], ['m6', 'Minor 6'], ['6/9', 'Six nine'], ['add9', 'Add 9'], ['9', 'Dominant 9'], ['maj9', 'Major 9'], ['m9', 'Minor 9'], ['m11', 'Minor 11'], ['13', 'Dominant 13'], ['7sus4', '7 sus 4'], ['7b9', '7 flat 9'], ['7#9', '7 sharp 9'], ['7#11', '7 sharp 11'], ['maj7#11', 'Maj 7 sharp 11'], ['7alt', 'Altered']];
 PAGE.lab = () => {
@@ -1849,10 +1937,10 @@ PAGE.progressions = () => {
   ${p ? `<div class="panel" style="margin-top:14px"><div class="row"><h3 style="margin-right:6px">${esc(pb.name)}</h3><button class="btn sm" data-act="mv" data-v="-1" ${pk === 0 ? 'disabled' : ''}>Move left</button><button class="btn sm" data-act="mv" data-v="1" ${pk === chs.length - 1 ? 'disabled' : ''}>Move right</button><button class="btn sm" data-act="dup">Duplicate</button><button class="btn sm" data-act="del">Remove</button><button class="btn sm" data-act="editlab">Open in chord lab</button></div>
   <form class="row" data-form="edit" style="margin-top:12px;flex-wrap:nowrap"><label class="sr" for="editin">Type a new chord here</label><input type="text" id="editin" value="${esc(chordText(p, key))}" autocomplete="off" autocapitalize="off" spellcheck="false" style="max-width:320px"><button class="btn">Change</button></form><p class="err small" id="editerr" role="status"></p>
   <div class="row" style="margin-top:12px"><span class="soft small">Length</span>${[1, 2, 3, 4, 8].map(n => `<button class="btn sm ${p.beats === n ? 'on' : ''}" data-act="beats" data-v="${n}" aria-pressed="${p.beats === n}">${n}</button>`).join('')}</div>
-  <div style="margin-top:16px;border-top:1px solid var(--line);padding-top:16px">${voicer('bank')}</div>
+  <div style="margin-top:16px;border-top:1px solid var(--line);padding-top:16px">${voicer('b' + pk)}</div>
   <h3 style="margin:18px 0 8px">Swap it for</h3><div class="tiles" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr))">${swapIdeas(chs, pk, key).map(x => chordBtn(x.c, key, x.why, 'swap')).join('')}</div>
   ${pk > 0 && !R[pk].of && R[pk].d !== 0 && ['maj', 'min'].includes(pb.q) ? `<div class="row" style="margin-top:12px"><button class="btn sm" data-act="secdom">Put ${nm(tame(pb.root + 1))}7 in front, its own V7</button></div>` : ''}</div>` : '<p class="small mute" style="margin-top:8px">Click a chord to hear it, edit it, or find a substitute.</p>'}
-  <div style="margin-top:20px">${p ? '' : `<div class="row">${clefPick('cclef')}</div>`}${chordStaff(chs, key, 'bank')}</div>
+  <div style="margin-top:20px">${p ? '' : `<div class="row">${clefPick('cclef')}</div>`}${chordStaff(chs, key, 'bank', 'b')}${p ? '' : readLine(key)}${noteBar('b')}</div>
   <h3 style="margin:22px 0 8px">What could come next</h3><div class="tiles" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr))">${nextIdeas(chs, key).map(x => chordBtn(x.c, key, x.why, 'next')).join('')}</div>
   ${analysis(chs, key, 'bank')}` : `<div class="cad" style="margin-top:18px"><h3>${esc(b.name)} is empty</h3><p class="soft">Type a progression above, add chords from the Keys page or the chord lab, or start with one of these.</p><div class="tiles" style="margin-top:12px;grid-template-columns:repeat(auto-fill,minmax(150px,1fr))">${nextIdeas([], key).map(x => chordBtn(x.c, key, x.why, 'next')).join('')}</div></div>`}
   <section class="panel" style="margin:30px 0"><h3 style="font-size:24px">Song order</h3><p class="soft" style="margin:4px 0 12px">Line up your banks to hear the whole form.</p><div class="row">${S.form.map((id, i) => `<button class="btn" data-act="unform" data-v="${i}" data-tag="song" data-form-i="${i}" aria-label="Remove ${esc(S.banks.find(x => x.id === id).name)} from the order">${i + 1}. ${esc(S.banks.find(x => x.id === id).name)} <span class="mute" style="font-weight:400">remove</span></button>`).join('') || '<span class="mute">Nothing lined up yet.</span>'}</div>
@@ -1865,7 +1953,8 @@ PAGE.progressions = () => {
 const favOf = id => typeof id === 'number' ? S.favs.find(f => f.p === PRESETS[id].name) : S.favs.find(f => f.u === id);
 const favId = f => f.u || PRESETS.find(p => p.name === f.p).id;
 const favName = f => f.u ? f.name : f.p;
-const libNow = () => { if (typeof S.lib === 'number') { const p = PRESETS[S.lib], key = presetKey(p, keyById(S.libKey)); return { p, key, chs: presetChords(p, key), name: p.name }; } const f = favOf(S.lib), from = keyById(f.key), key = S.mineKey ? presetKey(from, keyById(S.mineKey)) : from; return { f, key, chs: rekey(f.chords, from, key), name: f.name }; };
+const libNow = () => { const L = libBase(), e = S.libe; if (e && e.k === libKeyNow(L)) L.chs = L.chs.map((c, i) => e.c[i] ? { ...e.c[i], beats: c.beats } : c); return L; };
+const libBase = () => { if (typeof S.lib === 'number') { const p = PRESETS[S.lib], key = presetKey(p, keyById(S.libKey)); return { p, key, chs: presetChords(p, key), name: p.name }; } const f = favOf(S.lib), from = keyById(f.key), key = S.mineKey ? presetKey(from, keyById(S.mineKey)) : from; return { f, key, chs: rekey(f.chords, from, key), name: f.name }; };
 const star = on => `<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="vertical-align:-3px;margin-right:7px"><path d="M12 2.6l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.5l-5.9 3.1 1.2-6.5L2.5 9.5l6.6-.9z" fill="${on ? '#fbbf24' : 'none'}" stroke="${on ? '#fbbf24' : 'currentColor'}" stroke-width="2" stroke-linejoin="round"/></svg>`;
 let gone = null;
 PAGE.library = () => {
@@ -1886,21 +1975,21 @@ PAGE.library = () => {
   ${p ? `<p class="big" style="margin-top:20px;font-size:26px;line-height:1.2;color:#bae6fd">${say(st[0])}</p><p class="soft" style="margin-top:6px">${esc(p.feel)}</p><p style="margin-top:12px;max-width:68ch">${say(p.teach)}</p>${p.heard ? `<p class="soft" style="margin-top:10px"><b style="color:var(--ink)">Hear it in:</b> ${esc(p.heard)}</p>` : ''}` : ''}
   <p class="big" style="margin-top:14px">${R.map(rnHTML).join('<span class="mute" style="font-weight:400"> &nbsp; </span>')}</p>
   <div class="row" style="margin:16px 0 12px">${playBtn('lib', 'Play it', 'playlib', 'go')}<label for="libkey" class="sr">Key</label><select id="libkey">${KEYS.filter(k => k.mode === key.mode).map(k => `<option value="${k.id}" ${k.id === key.id ? 'selected' : ''}>${k.name}</option>`).join('')}</select><button class="btn" data-act="takelib">Copy to a new bank</button></div>${soundBar()}
-  <div style="margin-top:16px"><div class="row">${clefPick('cclef')}</div>${chordStaff(chs, key, 'lib')}</div>
+  <div style="margin-top:16px"><div class="row">${clefPick('cclef')}</div>${chordStaff(chs, key, 'lib', 'l')}${readLine(key)}${noteBar('l')}${S.libe && S.libe.k === libKeyNow(L) ? '<button class="btn sm" data-act="libreset" style="margin-top:6px">Put the notes back</button>' : ''}</div>
   ${p ? `<section style="margin-top:26px"><h3 style="font-size:26px">Study it in depth</h3><div class="study">${['Why it works', 'Listen for', 'Practice it', 'Watch out for'].map((h, n) => `<div><h3>${h}</h3><p>${say(st[n + 1])}</p></div>`).join('')}</div></section>` : ''}
   ${fav ? `<section class="panel" style="margin-top:24px"><label for="favnote"><b style="font-size:19px;color:var(--ink)">My study notes</b></label>${fav.u ? `<div class="row" style="margin:10px 0"><label for="favname">Name</label><input type="text" id="favname" value="${esc(fav.name)}" maxlength="60" style="max-width:340px"></div>` : ''}<textarea id="favnote" rows="4" maxlength="4000" placeholder="Songs that use it, fingerings, what your teacher said" style="margin-top:10px">${esc(fav.note)}</textarea><p class="small mute" style="margin-top:6px">Saves as you type.</p></section>` : ''}
   ${analysis(chs, key, 'lib', p ? { skip: p.id, preset: p } : {})}</div></div>`;
 };
 
 // The name for the chords in the bottom bar: a cadence when the ending really is one, otherwise the numerals
-const CADLIB = { authentic: 'Authentic cadence (V7 to I)', leading: 'Leading tone cadence (vii° to I)', half: 'Half cadence (stop on V)', phrygianhalf: 'Phrygian half cadence (iv6 to V)', deceptive: 'Deceptive cadence (V to vi)', backdoor: 'Backdoor cadence (♭VII7 to I)', tritone: 'Tritone substitution', phrygian: 'Phrygian vamp (i ♭II)' };
+const CADLIB = { pedal: 'Tonic pedal', authentic: 'Authentic cadence (V7 to I)', leading: 'Leading tone cadence (vii° to I)', half: 'Half cadence (stop on V)', phrygianhalf: 'Phrygian half cadence (iv6 to V)', deceptive: 'Deceptive cadence (V to vi)', backdoor: 'Backdoor cadence (♭VII7 to I)', tritone: 'Tritone substitution', phrygian: 'Phrygian vamp (i ♭II)' };
 const cadEntry = (c, key) => { const n = c.id === 'plagal' ? (c.name.startsWith('Minor') ? 'Minor plagal cadence (iv to I)' : 'Plagal cadence (IV to I)') : c.id === 'aeolian' ? (c.name !== 'Aeolian cadence' ? null : key.mode === 'major' ? 'Aeolian cadence (♭VI, ♭VII, I)' : 'Aeolian cadence in minor (VI, VII, i)') : CADLIB[c.id]; return n ? PRESETS.find(p => p.name === n).id : null; };
 function nameLine(chs, key) {
   if (!chs.length) return { nums: '', cad: null, R: [] };
   const st = story(chs, key); return { R: st.R, cad: st.cads[st.li], nums: st.R.map(r => r.text).join(' ') };
 }
 
-const fill = html => html.replace(/\[\[(play|seq|keys|lib|style)\|([^\]|]+)\|([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_, a, v, lab, k) => `<button class="btn sm" data-act="l-${a}" data-v="${esc(v)}" data-k="${k || ''}">${lab}</button>`);
+const fill = html => html.replace(/\[\[(play|seq|keys|lib|style|tune|osti)\|([^\]|]+)\|([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_, a, v, lab, k) => `<button class="btn sm" data-act="l-${a}" data-v="${esc(v)}" data-k="${k || ''}">${lab}</button>`);
 PAGE.learn = () => {
   const L = LESSONS[S.lesson], done = i => LESSONS[i].quiz.every((q, j) => S.ans[i + '.' + j] === q[2]);
   return `<div class="two lib"><div class="stick stack"><h2>Learn</h2><div class="liblist">${uniq(LESSONS.map(l => l.group)).map(g => `<h3>${g}</h3>` + LESSONS.map((l, i) => l.group === g ? `<button data-act="lesson" id="les-${i}" data-v="${i}" ${i === S.lesson ? 'aria-current="true"' : ''}>${l.title}${done(i) ? ' <span class="T small">done</span>' : ''}</button>` : '').join('')).join('')}</div></div>
@@ -1926,6 +2015,25 @@ const DRILLS = {
   cadence: { name: 'Cadences by ear', what: 'Hear it', gen(l) { const all = [['Authentic (V to I)', 'C F G7 C'], ['Plagal (IV to I)', 'C Am F C'], ['Half (ends on V)', 'C F Dm G'], ['Deceptive (V to vi)', 'C F G7 Am'], ['Aeolian (♭VI ♭VII I)', 'C Ab Bb C'], ['Minor plagal (iv to I)', 'C F Fm C'], ['Backdoor (♭VII7 to I)', 'C Fm7 Bb7 C']].slice(0, [0, 3, 5, 7][l]), q = rnd(all), k = rnd(KEYS.filter(k => k.mode === 'major' && Math.abs(k.f) < 5)), cs = q[1].split(' ').map(s => at(s, k)), R = romans(cs, k), c = cadenceOf(R, voiceAll(cs, k), k, 3); return { ask: 'How does this phrase end?', play: { chords: cs, key: k.id }, auto: 1, right: q[0], pool: all.map(x => x[0]), n: all.length, sort: 1, why: `You heard ${cs.map(x => identify(x, k).best.name).join(', ')} in ${k.name}. It sounds like ${c.like}. ${c.why}` }; } },
   dictation: { name: 'Progressions by ear', what: 'Hear it', gen(l) { const all = [['C F G C', 'C Am F G', 'C G Am F', 'C F C G', 'C Dm G C'], ['Am F C G', 'C Em F G', 'C G/B Am F', 'C F Am G', 'C Am Dm G', 'C F Dm G'], ['C E Am F', 'C F Fm C', 'C A7 Dm G7', 'C Bb F C', 'C Ab Bb C', 'C D7 G7 C', 'C Eb F C']], set = all.slice(0, l).flat().slice(l === 3 ? 5 : 0), k = rnd(KEYS.filter(k => k.mode === 'major' && Math.abs(k.f) < 5)), t = s => romans(s.split(' ').map(x => at(x, k)), k).map(r => r.text).join('  '), q = rnd(set), cs = q.split(' ').map(s => at(s, k)); return { ask: `Which progression do you hear, in a major key?`, play: { chords: cs, key: k.id }, auto: 1, right: t(q), pool: set.map(t), why: `In ${k.name} that was ${cs.map(x => identify(x, k).best.name).join(', ')}. ${story(cs, k).big.replace(/^You are in [^.]+\. /, '')} Start with the bass line: it is the fastest clue.` }; } }
 };
+DRILLS.transpose = { name: 'Transposing instruments', what: 'Read it', gen(l) {
+  const id = rnd([['trumpet', 'flute'], ['trumpet', 'alto', 'horn'], ['trumpet', 'alto', 'horn', 'tenorsax', 'bari', 'acl']][l - 1].filter(i => INST[i].by)), I = INST[id], n = rnd([[-2, -3, -1, 0], [-4, -3, -2, -1, 0, 1, 2], [-5, -4, -3, -2, -1, 0, 1, 2, 3]][l - 1]), back = l > 1 && Math.random() < .4, w = tame(n + I.by), one = I.name.split(' or ')[0], ivn = interval(n, w).name;
+  const pool = [n, w, n - I.by, n + 1, n - 1, w + 1, w - 2, n + 5].map(q => nm(tame(q)));
+  return { ask: back ? `The ${one} player reads ${nm(w)}. What concert note comes out?` : `You want concert ${nm(n)}. What does the ${one} player read?`, right: nm(back ? n : w), pool, why: `The ${one} reads ${/^a/.test(ivn) ? 'an' : 'a'} ${ivn} above the sound${I.semi > 12 ? ', plus an octave' : ''}. When it reads C, you hear ${nm(-I.by)}. So concert ${nm(n)} is written ${nm(w)}.` };
+} };
+// Singing drills: nobody listens but the student, so the student is the judge
+const tune = l => { const minor = l === 3 && Math.random() < .5, key = rnd(KEYS.filter(k => k.mode === (minor ? 'minor' : 'major') && Math.abs(k.f) <= [0, 1, 3, 4][l])), sc = [...scaleNotes(key)].sort((p, q) => mod(pcOf(p) - pcOf(key.tonic), 12) - mod(pcOf(q) - pcOf(key.tonic), 12)), top = [0, 4, 5, 7][l], len = [0, 4, 5, 6][l]; let d = [l === 1 ? 0 : rnd([0, 2, 4])]; while (d.length < len) { const p = d[d.length - 1], q = p + rnd(l === 1 ? [1, 1, -1, -1, 2] : l === 2 ? [1, -1, 2, -2, 1, -1] : [1, -1, 2, -2, 3, -3]); if (q >= 0 && q <= top && q !== p) d.push(q); } d[len - 1] = rnd([0, 0, 2]); if (d[len - 1] === d[len - 2]) d[len - 1] = d[len - 2] ? 0 : 2; const t0 = near(pcOf(key.tonic), 61, 55, 66); return { key, notes: d.map(i => { const n = i === 7 ? key.tonic : sc[i]; return { n, m: t0 + (i === 7 ? 12 : mod(pcOf(n) - pcOf(key.tonic), 12)), s: DEGREES[n - key.tonic][0] }; }) }; };
+DRILLS.sight = { name: 'Sight sing', what: 'Sing it', self: 1, gen(l) { return { self: 1, see: 1, ask: 'Sing this before you hear it.', tip: 'Press Give me the key. You will hear a cadence and the first note. Sing the line on solfège, then check yourself.', ...tune(l) }; } };
+DRILLS.echo = { name: 'Echo singing', what: 'Sing it', self: 1, gen(l) { return { self: 1, see: 0, ask: 'Listen, then sing it back.', tip: 'Press Play the pattern and sing it back. Then show the notes and see whether you can name the syllables.', ...tune(l) }; } };
+DRILLS.degsing = { name: 'Find the note', what: 'Sing it', self: 1, gen(l) { const t = tune(l), n = rnd(t.notes.filter(z => z.s !== 'Do')) || t.notes[1]; return { self: 1, see: 0, ask: `Do is ${nm(t.key.tonic)}. Sing ${n.s}.`, tip: 'Press Give me the key, sing up or down the scale in your head until you reach the syllable, then sing it out loud.', key: t.key, notes: [n] }; } };
+function singCad(first) { const k = Q.key, min = k.mode === 'minor'; playItems([...chordItems((min ? ['Cm', 'Fm', 'G7', 'Cm'] : ['C', 'F', 'G7', 'C']).map(s => ({ ...at(s, k), beats: 1 })), k, 'held'), { ev: [], beats: .5 }, ...(first ? [{ ev: [[first, 0, 2, 1.4]], beats: 2 }] : [])], 'q', 96); }
+const singLine = () => playItems(Q.notes.map((z, i) => ({ ev: [[z.m, 0, i === Q.notes.length - 1 ? 2 : 1, 1.3]], beats: i === Q.notes.length - 1 ? 2 : 1 })), 'sing', 84);
+function singPage() {
+  const show = Q.see || Q.shown, one = S.drill === 'degsing';
+  return `<div class="panel stack"><h2 style="font-size:26px">${Q.ask}</h2><p class="soft">${Q.tip}</p>
+  <div class="row">${S.drill === 'echo' ? playBtn('sing', 'Play the pattern', 'singline', 'go') : playBtn('q', 'Give me the key', 'singkey', 'go')}${S.drill === 'echo' ? playBtn('q', 'Give me the key', 'singkey') : ''}${S.drill !== 'echo' ? playBtn('sing', one ? 'Check the note' : 'Check: hear the line', 'singline') : ''}${show ? '' : '<button class="btn" data-act="singshow">Show the notes</button>'}<button class="btn ${Q.syl ? 'on' : ''}" data-act="singsyl" aria-pressed="${!!Q.syl}">Show solfège</button></div>
+  ${show ? staff({ key: Q.key, clef: S.clef === 'grand' ? 'treble' : S.clef, tag: 'sing', gap: 62, zoom: 1.3, whole: false, label: 'Melody to sing', groups: Q.notes.map(z => ({ notes: [{ n: z.n, m: z.m }], bottom: Q.syl ? z.s : '' })) }) : Q.syl && !one ? `<p class="big">${Q.notes.map(z => z.s).join(' &nbsp; ')}</p>` : ''}
+  <div><p class="soft" style="margin-bottom:8px">How did it go? Be honest. Nobody else is listening.</p><div class="row"><button class="btn" data-act="singmark" data-v="1">I got it</button><button class="btn" data-act="singmark" data-v="0">Not yet</button><button class="btn" data-act="qnext">Skip</button></div></div></div>`;
+}
 DRILLS.mine = { name: 'My saved list', what: 'Hear it', gen() {
   const f = rnd(S.favs), id = favId(f); let cs, key, why;
   if (f.p) { const p = PRESETS[id]; key = rnd(KEYS.filter(k => k.mode === p.mode && Math.abs(k.f) < 5)); cs = presetChords(p, key); why = `${inKey(STUDY[p.name][0], key)}. ${inKey(STUDY[p.name][2], key)}`; } else { key = keyById(f.key); cs = f.chords; why = `You saved ${cs.slice(0, 8).map(c => identify(c, key).best.name).join(', ')} in ${key.name}.`; }
@@ -1933,9 +2041,10 @@ DRILLS.mine = { name: 'My saved list', what: 'Hear it', gen() {
   return { ask: 'Which one from your list is this?', play: { chords: cs.slice(0, 12), key: key.id }, auto: 1, right: favName(f), pool, why: why + (f.note.trim() ? ' Your note: ' + f.note.trim().slice(0, 300) : '') };
 } };
 let Q = null;
-function newQ(auto) { stop(); if (!DRILLS[S.drill] || (S.drill === 'mine' && !S.favs.length)) S.drill = 'quality'; const d = DRILLS[S.drill]; Q = d.gen(S.level); Q.opts = opts(Q.right, Q.pool, Q.n || 4); if (Q.sort) Q.opts = uniq(Q.pool).filter(x => Q.opts.includes(x)); Q.pick = null; if (auto && Q.auto) playQ(); }
+function newQ(auto) { stop(); if (!DRILLS[S.drill] || (S.drill === 'mine' && !S.favs.length)) S.drill = 'quality'; const d = DRILLS[S.drill]; Q = d.gen(S.level); if (Q.self) { Q.pick = null; return; } Q.opts = opts(Q.right, Q.pool, Q.n || 4); if (Q.sort) Q.opts = uniq(Q.pool).filter(x => Q.opts.includes(x)); Q.pick = null; if (auto && Q.auto) playQ(); }
 function playQ() {
-  const p = Q.play; if (!p) return; const key = keyById(p.key || 'CM');
+  let p = Q.play; if (!p) return; const key = keyById(p.key || 'CM');
+  if (p.notes) { const lift = Q.pic ? -12 * S.oct : 0; p = { ...p, notes: p.notes.map(m => m + lift) }; } // the written notes on this drill never move
   if (p.notes) return playItems([...p.notes.map(m => ({ ev: [[m, 0, 1.2, 1.1]], beats: 1 })), { ev: p.notes.map(m => [m, 0, 2.5, 1]), beats: 2.5 }], 'q', 88);
   if (p.cad) return playItems([...chordItems((key.mode === 'major' ? ['C', 'F', 'G7', 'C'] : ['Cm', 'Fm', 'G7', 'Cm']).map(s => ({ ...at(s, key), beats: 1 })), key, 'held'), { ev: [], beats: 1 }, { ev: [[p.note, 0, 3, 1.4]], beats: 3 }], 'q', 100);
   playItems(chordItems(p.chords.map(c => ({ ...c, beats: p.chords.length > 1 ? 2 : 3 })), key, 'held'), 'q', 88);
@@ -1945,12 +2054,12 @@ PAGE.practice = () => {
   const d = DRILLS[S.drill], s = S.stats[S.drill + S.level] || { n: 0, ok: 0, run: 0, best: 0 };
   let pic = '';
   if (Q.pic && Q.pic.sig != null) pic = staff({ key: keyOf(Q.pic.sig, 'major'), clef: 'grand', gap: 40, label: 'A key signature with ' + sigText(Q.pic.sig) });
-  if (Q.pic && Q.pic.notes) pic = staff({ key: C_, gap: 60, label: 'Two notes on the treble staff', groups: Q.pic.notes.map(([n, m]) => ({ notes: [{ n, m }] })) });
-  return `<div class="two lib"><div class="stick stack"><h2>Practice</h2><div class="liblist">${['Hear it', 'Read it'].map(g => `<h3>${g === 'Hear it' ? 'Ear training' : 'Reading and theory'}</h3>` + Object.entries(DRILLS).filter(([i, v]) => v.what === g && (i !== 'mine' || S.favs.length)).map(([i, v]) => `<button data-act="drill" id="dr-${i}" data-v="${i}" ${i === S.drill ? 'aria-current="true"' : ''}>${v.name}</button>`).join('')).join('')}</div></div>
+  if (Q.pic && Q.pic.notes) pic = staff({ key: C_, gap: 60, fixed: true, label: 'Two notes on the treble staff', groups: Q.pic.notes.map(([n, m]) => ({ notes: [{ n, m }] })) });
+  return `<div class="two lib"><div class="stick stack"><h2>Practice</h2><div class="liblist">${['Hear it', 'Sing it', 'Read it'].map(g => `<h3>${g === 'Hear it' ? 'Ear training' : g === 'Sing it' ? 'Singing' : 'Reading and theory'}</h3>` + Object.entries(DRILLS).filter(([i, v]) => v.what === g && (i !== 'mine' || S.favs.length)).map(([i, v]) => `<button data-act="drill" id="dr-${i}" data-v="${i}" ${i === S.drill ? 'aria-current="true"' : ''}>${v.name}</button>`).join('')).join('')}</div></div>
   <div class="stack" style="align-content:start"><div class="row" style="justify-content:space-between"><div class="row" role="group" aria-label="Level">${['Beginner', 'Intermediate', 'Advanced'].map((x, i) => `<button class="btn sm ${S.level === i + 1 ? 'on' : ''}" data-act="level" data-v="${i + 1}" aria-pressed="${S.level === i + 1}">${x}</button>`).join('')}</div><p class="soft">${s.n ? `${s.ok} of ${s.n} right, streak ${s.run}, best ${s.best}` : 'No answers yet at this level'}</p></div>
-  <div class="panel stack"><h2 style="font-size:26px">${Q.ask}</h2>${pic ? `<div style="zoom:1.35">${pic}</div>` : ''}${Q.play && (Q.auto || Q.pick != null) ? `<div>${playBtn('q', Q.auto ? 'Play it' : 'Hear it', 'qplay', Q.auto && Q.pick == null ? 'go' : '')}</div>` : ''}
+  ${Q.self ? singPage() : `<div class="panel stack"><h2 style="font-size:26px">${Q.ask}</h2>${pic ? `<div style="zoom:1.35">${pic}</div>` : ''}${Q.play && (Q.auto || Q.pick != null) ? `<div>${playBtn('q', Q.auto ? 'Play it' : 'Hear it', 'qplay', Q.auto && Q.pick == null ? 'go' : '')}</div>` : ''}
   <div class="opts">${Q.opts.map((o, i) => `<button class="btn ${Q.pick != null ? (o === Q.right ? 'yes' : i === Q.pick ? 'no' : '') : ''}" id="o-${i}" data-act="opt" data-v="${i}" ${Q.pick != null ? 'disabled' : ''}>${esc(o)}</button>`).join('')}</div>
-  ${Q.pick != null ? `<div class="cad" role="status"><h3>${Q.opts[Q.pick] === Q.right ? 'Yes' : 'It is ' + esc(Q.right)}</h3><p>${esc(Q.why)}</p><button class="btn go" id="qnext" data-act="qnext" style="margin-top:12px">Next question</button></div>` : ''}</div></div></div>`;
+  ${Q.pick != null ? `<div class="cad" role="status"><h3>${Q.opts[Q.pick] === Q.right ? 'Yes' : 'It is ' + esc(Q.right)}</h3><p>${esc(Q.why)}</p><button class="btn go" id="qnext" data-act="qnext" style="margin-top:12px">Next question</button></div>` : ''}</div>`}</div></div>`;
 };
 
 /* ============================================================
@@ -1961,7 +2070,7 @@ function midiFile() {
   const T = 480, ev = []; let t = 0; const parts = songParts();
   const vl = n => { const a = [n & 127]; while (n >>= 7) a.unshift((n & 127) | 128); return a; };
   let lastK = '';
-  for (const b of parts) { const key = keyById(b.key); if (key.id !== lastK) { ev.push([t, 0, [255, 89, 2, key.f & 255, key.mode === 'minor' ? 1 : 0]]); lastK = key.id; } const V = voiceAll(b.chords, key); b.chords.forEach((c, i) => { const len = c.beats * T; for (const m of [V[i].bass.m, ...V[i].up.map(x => x.m)]) { ev.push([t, 2, [144, m, 78]]); ev.push([t + len - 10, 1, [128, m, 0]]); } t += len; }); }
+  for (const b of parts) { const key = keyById(b.key); if (key.id !== lastK) { ev.push([t, 0, [255, 89, 2, key.f & 255, key.mode === 'minor' ? 1 : 0]]); lastK = key.id; } const V = voiceAll(b.chords, key); b.chords.forEach((c, i) => { const len = c.beats * T; for (const m of [V[i].bass.m, ...V[i].up.map(x => x.m)]) { const k = Math.max(0, Math.min(127, m + 12 * S.oct)); ev.push([t, 2, [144, k, 78]]); ev.push([t + len - 10, 1, [128, k, 0]]); } t += len; }); }
   ev.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   const us = Math.round(6e7 / S.tempo), tr = [0, 255, 81, 3, us >> 16 & 255, us >> 8 & 255, us & 255, 0, 255, 88, 4, 4, 2, 24, 8]; let p = 0;
   for (const [at_, , d] of ev) { tr.push(...vl(at_ - p), ...d); p = at_; } tr.push(0, 255, 47, 0);
@@ -1972,7 +2081,7 @@ function musicXML() {
   const parts = songParts(), TY = { 1: ['quarter', 0], 2: ['half', 0], 3: ['half', 1], 4: ['whole', 0] }; let measures = [[]], left = 4, lastK = '';
   for (const b of parts) { const key = keyById(b.key), V = voiceAll(b.chords, key), R = romans(b.chords, key); b.chords.forEach((c, i) => { let rem = c.beats, first = true; while (rem > 0) { if (!left) { measures.push([]); left = 4; } const d = Math.min(rem, left); measures[measures.length - 1].push({ d, v: V[i], r: R[i], first, go: rem > d, key, words: i === 0 && first ? b.name : '' }); rem -= d; left -= d; first = false; } }); }
   const ac = n => accOf(n) ? `<alter>${accOf(n)}</alter>` : '';
-  const note = (x, d, st, ch, tieS, tieE) => `<note>${ch ? '<chord/>' : ''}<pitch><step>${letterOf(x.n)}</step>${ac(x.n)}<octave>${octOf(x.n, x.m)}</octave></pitch><duration>${d}</duration>${tieE ? '<tie type="stop"/>' : ''}${tieS ? '<tie type="start"/>' : ''}<voice>${st === 1 ? 1 : 5}</voice><type>${TY[d][0]}</type>${TY[d][1] ? '<dot/>' : ''}<staff>${st}</staff>${tieS || tieE ? `<notations>${tieE ? '<tied type="stop"/>' : ''}${tieS ? '<tied type="start"/>' : ''}</notations>` : ''}</note>`;
+  const note = (x, d, st, ch, tieS, tieE) => `<note>${ch ? '<chord/>' : ''}<pitch><step>${letterOf(x.n)}</step>${ac(x.n)}<octave>${octOf(x.n, x.m) + S.oct}</octave></pitch><duration>${d}</duration>${tieE ? '<tie type="stop"/>' : ''}${tieS ? '<tie type="start"/>' : ''}<voice>${st === 1 ? 1 : 5}</voice><type>${TY[d][0]}</type>${TY[d][1] ? '<dot/>' : ''}<staff>${st}</staff>${tieS || tieE ? `<notations>${tieE ? '<tied type="stop"/>' : ''}${tieS ? '<tied type="start"/>' : ''}</notations>` : ''}</note>`;
   const rest = (d, st) => `<note><rest/><duration>${d}</duration><voice>${st === 1 ? 1 : 5}</voice><type>${TY[d][0]}</type>${TY[d][1] ? '<dot/>' : ''}<staff>${st}</staff></note>`;
   const body = measures.map((m, i) => {
     let h = `<measure number="${i + 1}">`; const k = m[0] && m[0].key;
@@ -2011,7 +2120,7 @@ function draw(top) {
   document.title = 'Alexander Tonal Theory Companion';
   $('nav').innerHTML = VIEWS.map(([i, n]) => `<a href="#${i}" ${i === S.view ? 'aria-current="page"' : ''}>${n}</a>`).join('');
   { const n = $('nav'), a = n.querySelector('[aria-current]'); n.scrollLeft = a.offsetLeft - n.offsetLeft - (n.clientWidth - a.offsetWidth) / 2; }
-  $('#gkey').innerHTML = keyOptions(S.key);
+  $('#gkey').innerHTML = keyOptions(S.key); $('#goct').innerHTML = octPick('g');
   $('main .wrap').innerHTML = PAGE[S.view]();
   for (const [id, v] of Object.entries(S.typed)) { const e = document.getElementById(id); if (e && e.type === 'text') e.value = v; }
   if (S.view === 'library') $('#libq').value = S.q;
@@ -2146,7 +2255,7 @@ function moveKey(id) { // the key menu, the circle and the bank's own key all co
   S.libKey = to.id; if (S.view === 'library') S.mineKey = to.id; setKey(to.id); S.selN = {};
   if (S.tp != null && b.chords[S.tp]) mapChord(b.chords[S.tp], S.tp);
 }
-function useBank(id) { S.ab = id; S.pick = null; S.tp = null; S.selN = {}; E = null; setKey(bank().key); }
+function useBank(id) { S.ab = id; S.pick = null; S.vs = null; S.tp = null; S.selN = {}; E = null; setKey(bank().key); }
 const setKey = (id, sid) => { const k = keyById(id), was = K(); S.key = k.id; S.scale = sid && SCALES[sid] ? sid : SCALES[S.scale] && (SCALES[S.scale].for === k.mode || (was.mode === k.mode && S.scale !== was.mode)) ? S.scale : k.mode; };
 const srcOf = tag => { if (tag === 'lib') { const l = libNow(); return [l.chs, l.key]; } const b = bank(); return [b.chords, keyById(b.key)]; };
 const readC = el => { const c = JSON.parse(el.dataset.c); return { ...c, beats: 4 }; };
@@ -2154,42 +2263,46 @@ const toggle = (tag, fn) => PLAY.on && PLAY.tag === tag ? stop() : fn();
 
 const tapNote = m => playItems([{ ev: [[m, 0, 1.5, 1.1]], beats: 1 }], 'one', 92), tapScale = i => tapNote(scaleMidis()[i]);
 const hearV = x => playItems([{ ev: getV(x).map(z => [z.m, 0, 3, .9]), beats: 3 }], 'one', 92);
-const edV = (el, f) => { const x = VCTX[el.dataset.x]; if (el.dataset.x === 'bank') snap(); f(x); hearV(x); render(); };
+const edV = (el, f) => { const x = X(el.dataset.x); if (el.dataset.x[0] === 'b') snap(); f(x); hearV(x); render(); };
 /* ---------- dragging notes on the staff ---------- */
-let DRAG = null;
+let DRAG = null, justDragged = false;
 document.addEventListener('pointerdown', e => {
   const g = e.target.closest && e.target.closest('[data-note]'); if (!g || e.button) return; e.preventDefault();
   const [ctx, i] = g.dataset.note.split(':'), svg = g.ownerSVGElement, r = svg.getBoundingClientRect();
-  DRAG = { ctx, i: +i, y: e.clientY, px: r.height / svg.viewBox.baseVal.height, last: 0, id: e.pointerId, from: ctx === 'scale' ? octsNow()[+i] || 0 : getV(VCTX[ctx]) };
+  DRAG = { ctx, i: +i, y: e.clientY, px: r.height / svg.viewBox.baseVal.height, last: 0, id: e.pointerId, from: ctx === 'scale' ? octsNow()[+i] || 0 : getV(X(ctx)), el: g.id };
 });
 document.addEventListener('pointermove', e => {
   const d = DRAG; if (!d || e.pointerId !== d.id) return; const up = (d.y - e.clientY) / d.px;
   if (d.ctx === 'scale') { const o = Math.round(up / 35); if (o === d.last) return; d.last = o; d.moved = true; S.sn = d.i; setOct(d.i, d.from + o); tapScale(d.i); render(); return; }
-  const k = Math.round(up / 5); if (k === d.last) return; const x = VCTX[d.ctx], z = k ? stepNote(d.from[d.i], k, x.key()) : d.from[d.i];
+  const k = d.ctx[0] === 'l' && d.ctx !== 'lab' ? 7 * Math.round(up / 35) : Math.round(up / 5); if (k === d.last) return; const x = X(d.ctx), z = k ? stepNote(d.from[d.i], k, x.key()) : d.from[d.i];
   if (!inRange(z) || d.from.some((q, j) => j !== d.i && q.m === z.m)) return; // slide past a note that is already there
-  if (!d.moved && d.ctx === 'bank') snap(); d.last = k; d.moved = true; S.vn = d.i; setV(x, d.from.map((q, j) => j === d.i ? z : q)); tapNote(z.m); render();
+  if (!d.moved && x.bank) snap(); d.last = k; d.moved = true; pickN(d.ctx, d.i); setV(x, d.from.map((q, j) => j === d.i ? z : q)); tapNote(z.m); render();
 });
 const dragEnd = e => {
-  const d = DRAG; if (!d || e.pointerId !== d.id) return; DRAG = null; const id = `nt-${d.ctx}-${d.i}`;
-  if (d.moved) { if (d.ctx !== 'scale') hearV(VCTX[d.ctx]); }
-  else if (e.type === 'pointerup') { if (d.ctx === 'scale') { S.sn = S.sn === d.i ? null : d.i; tapScale(d.i); } else { S.vn = S.vn === d.i ? null : d.i; tapNote(d.from[d.i].m); } render(); }
+  const d = DRAG; if (!d || e.pointerId !== d.id) return; DRAG = null; const id = d.el; justDragged = d.moved;
+  if (d.moved) { if (d.ctx !== 'scale') hearV(X(d.ctx)); S.vs = null; S.sn = null; render(); } // a dragged note is let go when you let go
+  else if (e.type === 'pointerup') { if (d.ctx === 'scale') { S.sn = S.sn === d.i ? null : d.i; tapScale(d.i); } else { pickN(d.ctx, vsel(d.ctx) === d.i ? null : d.i); tapNote(d.from[d.i].m); } render(); }
   const g = document.getElementById(id); if (g) g.focus({ preventScroll: true });
 };
+// Clicking anywhere empty, or pressing Escape, lets go of a picked note
+document.addEventListener('click', e => { if (justDragged) { justDragged = false; return; } if ((S.vs || S.sn != null) && !e.target.closest('[data-note],[data-act],button,select,input,textarea,a,label,summary,.pop')) ACT.unpick(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && (S.vs || S.sn != null) && !isTray(e.target)) ACT.unpick(); });
 document.addEventListener('pointerup', dragEnd); document.addEventListener('pointercancel', dragEnd);
 document.addEventListener('keydown', e => {
   const g = e.target.closest && e.target.closest('[data-note]'); if (!g) return; const [ctx, i0] = g.dataset.note.split(':'), i = +i0, dir = e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0;
-  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (ctx === 'scale') { S.sn = S.sn === i ? null : i; tapScale(i); } else { S.vn = S.vn === i ? null : i; tapNote(getV(VCTX[ctx])[i].m); } render(); }
-  else if (dir) { e.preventDefault(); if (ctx === 'scale') { S.sn = i; setOct(i, (octsNow()[i] || 0) + dir); tapScale(i); } else { if (ctx === 'bank') snap(); S.vn = i; if (moveV(VCTX[ctx], e.shiftKey ? 7 : 1, dir, i)) hearV(VCTX[ctx]); else if (ctx === 'bank') UNDO.pop(); } render(); }
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (ctx === 'scale') { S.sn = S.sn === i ? null : i; tapScale(i); } else { pickN(ctx, vsel(ctx) === i ? null : i); tapNote(getV(X(ctx))[i].m); } render(); }
+  else if (dir) { e.preventDefault(); if (ctx === 'scale') { S.sn = i; setOct(i, (octsNow()[i] || 0) + dir); tapScale(i); } else { const x = X(ctx); if (x.bank) snap(); pickN(ctx, i); if (moveV(x, e.shiftKey || x.octs ? 7 : 1, dir, i)) hearV(x); else if (x.bank) UNDO.pop(); } render(); }
 });
 
 const ACT = {
   key(v) { moveKey(v); const k = K(); if (S.view === 'keys') playOne(makeChord([0, k.mode === 'major' ? 4 : -3, 1].map(i => k.tonic + i), k.tonic, k.tonic), k); render(); },
-  soct(v) { S.scaleOct = Math.max(-2, Math.min(2, S.scaleOct + +v)); render(); }, noct(v) { setOct(S.sn, (octsNow()[S.sn] || 0) + +v); tapScale(S.sn); render(); }, octreset() { S.scaleOct = 0; S.octs = { sid: '', o: {} }; S.sn = null; render(); },
-  vmove(v, el) { const x = VCTX[el.dataset.x]; if (el.dataset.x === 'bank') snap(); if (moveV(x, v === 'half' ? v : +v, +el.dataset.d)) { hearV(x); render(); } else if (el.dataset.x === 'bank') UNDO.pop(); },
-  vinv(v, el) { edV(el, x => invert(x, +v)); }, vshape(v, el) { edV(el, x => shape(x, v)); }, vauto(v, el) { edV(el, x => { const c = { ...x.get() }; delete c.v; if (c.root != null && c.notes.some(n => pcOf(n) === pcOf(c.root))) c.bass = c.notes.find(n => pcOf(n) === pcOf(c.root)); x.set(c); S.vn = null; }); },
-  vpick(v, el) { S.vn = v === '' ? null : +v; const x = VCTX[el.dataset.x]; if (S.vn != null) tapNote(getV(x)[S.vn].m); render(); },
-  vdouble(v, el) { edV(el, x => { const a = getV(x), z = a[S.vn], n = { n: z.n, m: z.m + 12 }; if (!inRange(n) || a.some(q => q.m === n.m)) return toast('That octave is already taken'); if (a.length > 9) return toast('That is plenty of notes'); setV(x, [...a, n]); }); }, vdrop(v, el) { edV(el, x => { setV(x, getV(x).filter((z, i) => i !== S.vn)); S.vn = null; }); },
-  vplay(v, el) { hearV(VCTX[el.dataset.x]); },
+  oct(v) { S.oct = Math.max(-2, Math.min(2, S.oct + +v)); stop(); render(); }, unpick() { S.vs = null; S.sn = null; render(); }, libreset() { S.libe = null; S.vs = null; render(); },
+  noct(v) { setOct(S.sn, (octsNow()[S.sn] || 0) + +v); tapScale(S.sn); render(); }, octreset() { S.octs = { sid: '', o: {} }; S.sn = null; render(); },
+  vmove(v, el) { const x = X(el.dataset.x); if (el.dataset.x[0] === 'b') snap(); if (moveV(x, v === 'half' ? v : +v, +el.dataset.d)) { hearV(x); render(); } else if (el.dataset.x[0] === 'b') UNDO.pop(); },
+  vinv(v, el) { edV(el, x => invert(x, +v)); }, vshape(v, el) { edV(el, x => shape(x, v)); }, vauto(v, el) { edV(el, x => { const c = { ...x.get() }; delete c.v; if (c.root != null && c.notes.some(n => pcOf(n) === pcOf(c.root))) c.bass = c.notes.find(n => pcOf(n) === pcOf(c.root)); x.set(c); S.vs = null; }); },
+  vpick(v, el) { const x = X(el.dataset.x), i = v === '' || vsel(x.name) === +v ? null : +v; pickN(x.name, i); if (i != null) tapNote(getV(x)[i].m); render(); },
+  vdouble(v, el) { edV(el, x => { const a = getV(x), z = a[vsel(x.name)], n = { n: z.n, m: z.m + 12 * +v }; if (!inRange(n) || a.some(q => q.m === n.m)) return toast('That octave is already taken'); if (a.length > 9) return toast('That is plenty of notes'); setV(x, [...a, n]); }); }, vdrop(v, el) { edV(el, x => { setV(x, getV(x).filter((z, i) => i !== vsel(x.name))); S.vs = null; }); },
+  vplay(v, el) { hearV(X(el.dataset.x)); },
   lookkey(v) { setKey(v); render(); }, follow() { S.follow = !S.follow; toast(S.follow ? 'Chords now move when the key changes' : 'Chords stay put. The key only changes how they are explained'); render(); },
   node(v) { const pc = +v; S.tp = null; delete S.selN[pc]; if (S.sel.includes(pc)) S.sel = S.sel.filter(x => x !== pc); else { S.sel = [...S.sel, pc].slice(-7); playNotes([spellIn(K(), S.scale, pc)]); } render(); },
   clearsel() { S.sel = []; S.selN = {}; S.tp = null; render(); },
@@ -2218,7 +2331,7 @@ const ACT = {
   delbank() { snap(); const b = bank(); S.banks = S.banks.filter(x => x !== b); if (!S.banks.length) S.banks = [{ id: 1, name: 'Verse', key: b.key, chords: [] }]; S.form = S.form.filter(i => i !== b.id); useBank(S.banks[0].id); toast(`Deleted ${b.name}. Undo brings it back`); render(); },
   undo() { const u = UNDO.pop(); if (u) { Object.assign(S, JSON.parse(u)); S.pick = null; S.tp = null; S.selN = {}; E = null; render(); } },
   setkey(v) { snap(); bank().key = v; setKey(v); render(); },
-  pick(v) { S.vn = null; const i = +v; S.pick = S.pick === i ? null : i; if (S.pick != null) playOne(bank().chords[i], keyById(bank().key)); render(); },
+  pick(v) { S.vs = null; const i = +v; S.pick = S.pick === i ? null : i; if (S.pick != null) playOne(bank().chords[i], keyById(bank().key)); render(); },
   mv(v) { snap(); const c = bank().chords, i = S.pick, j = i + +v;[c[i], c[j]] = [c[j], c[i]]; S.pick = j; render(); },
   dup() { snap(); const c = bank().chords; c.splice(S.pick + 1, 0, clean(c[S.pick])); S.pick++; render(); },
   del() { snap(); bank().chords.splice(S.pick, 1); S.pick = null; render(); },
@@ -2254,6 +2367,10 @@ const ACT = {
   'l-play'(v, el) { const k = keyById(el.dataset.k || 'CM'), segs = v.split(',').map(x => x.trim()); if (segs.every(s => s.split(' ').length === 2 && s.split(' ').every(isNoteTok))) { let lo = 59; return playItems(segs.map(s => ({ ev: climb(s.split(' ').map(parseNote), lo).map(m => [m, 0, 2, 1.1]), beats: 2 })), 'x', 80); } const cs = segs.flatMap(s => parseInput(s, k).chords); playItems(chordItems(cs.map(c => ({ ...c, beats: cs.length > 1 ? 2 : 3 })), k, 'held'), 'x', 84); },
   'l-seq'(v) { const n = v.split(' ').map(parseNote); playNotes(n); }, 'l-keys'(v) { const [k, s] = v.split(':'); setKey(k, s || keyById(k).mode); S.sel = []; S.selN = {}; S.tp = null; go('keys'); }, 'l-lib'(v) { ACT.lib(PRESETS.find(p => p.name === v).id); }, 'l-style'(v) { const [st, cs] = v.split(':'), k = keyById('CM'), n = cs.split(' ').map(s => parseSymbol(s)); playItems(chordItems([...n, ...n], k, st), 'x', { bossa: 128, swing: 132, gospel: 72 }[st]); },
   drill(v) { S.drill = v; newQ(false); render(); }, level(v) { S.level = +v; newQ(false); render(); }, qplay() { toggle('q', playQ); }, qnext() { newQ(true); render(); const o = $('#o-0'); if (o) o.focus({ preventScroll: true }); },
+  singkey() { toggle('q', () => singCad(S.drill === 'sight' ? Q.notes[0].m : S.drill === 'degsing' ? near(pcOf(Q.key.tonic), 61, 55, 66) : 0)); }, singline() { toggle('sing', singLine); }, singshow() { Q.shown = 1; render(); }, singsyl() { Q.syl = !Q.syl; render(); },
+  singmark(v) { const k = S.drill + S.level, s = S.stats[k] || { n: 0, ok: 0, run: 0, best: 0 }; s.n++; if (+v) { s.ok++; s.run++; s.best = Math.max(s.best, s.run); } else s.run = 0; S.stats[k] = s; if (+v) { newQ(false); toast('Nice. Here is another'); } else toast('Hear it once more, then try again'); render(); },
+  'l-tune'(v) { const [kind, x] = v.split(':'), r = 57, o = m => [m, 0, 4, .9, 'organ']; const J = { M: [0, 3.863, 7.02], m: [0, 3.156, 7.02], h: [0, 3.863, 7.02, 9.688] }, E_ = { M: [0, 4, 7], m: [0, 3, 7], h: [0, 4, 7, 10] }; playItems([{ ev: kind === 'beat' ? [o(69), o(69 + x / 100)] : (kind === 'just' ? J : E_)[x].map(i => o(r + i)), beats: 4 }], 'x', 66); },
+  'l-osti'(v) { const k = keyById('Cm'), riff = [36, 43, 44, 43], cs = v.split(' ').map(s => ({ ...parseSymbol(s), beats: 4 })), V = voiceAll(cs, k); playItems(cs.map((c, i) => ({ ev: [...riff.map((m, j) => [m, j, .95, 1.1]), ...[V[i].bass, ...V[i].up].filter(z => z.m > 50).map(z => [z.m, 0, 4, .7])], beats: 4 })), 'x', 112); },
   opt(v) { if (Q.pick != null) return; Q.pick = +v; const k = S.drill + S.level, s = S.stats[k] || { n: 0, ok: 0, run: 0, best: 0 }, ok = Q.opts[Q.pick] === Q.right; s.n++; if (ok) { s.ok++; s.run++; s.best = Math.max(s.best, s.run); } else s.run = 0; S.stats[k] = s; render(); $('#qnext').focus({ preventScroll: true }); }
 };
 const reveal = q => { const e = $(q); if (e && innerWidth < 900) e.scrollIntoView({ block: 'start' }); else scrollTo(0, 0); };
@@ -2268,12 +2385,12 @@ document.addEventListener('submit', e => {
 document.addEventListener('input', e => { const i = e.target; if (['labin', 'progin'].includes(i.id)) S.typed[i.id] = i.value; if (i.id === 'favnote') { const f = favOf(S.lib); if (f) { f.note = i.value; store.set(); } } if (i.id === 'libq') { S.q = i.value; render(); } if (i.id === 'tempo') { S.tempo = +i.value; $('#bpm').textContent = S.tempo; store.set(); } if (i.id === 'vol') { S.vol = +i.value; if (OUT) OUT.gain.value = Math.pow(S.vol / 100, 1.6); store.set(); } });
 document.addEventListener('change', async e => {
   const i = e.target, v = i.value;
-  if (i.id === 'gkey') { stop(); moveKey(v); render(); } if (i.id === 'clef' || i.id === 'cclef') { S[i.id] = v; S.sn = null; render(); } if (i.id === 'pace') { S.pace = v; store.set(); } if (i.id === 'scale') { stop(); S.scale = v || K().mode; S.sel = []; S.selN = {}; S.tp = null; render(); ACT.scaleplay(); } if (i.id === 'sound') { S.sound = v; store.set(); } if (i.id === 'style') { S.style = v; store.set(); }
+  if (i.id === 'gkey') { stop(); moveKey(v); render(); } if (i.id === 'slabel') { S.label = v; render(); } if (i.id === 'clefi' || i.id === 'cclefi') { S.inst = v; const c = INST[v].clef; if (v === 'concert') { S.clef = 'treble'; S.cclef = 'grand'; } else { S.clef = c; S.cclef = c; } S.sn = null; render(); } if (i.id === 'clef' || i.id === 'cclef') { S[i.id] = v; S.sn = null; render(); } if (i.id === 'pace') { S.pace = v; store.set(); } if (i.id === 'scale') { stop(); S.scale = v || K().mode; S.sel = []; S.selN = {}; S.tp = null; render(); ACT.scaleplay(); } if (i.id === 'sound') { S.sound = v; store.set(); } if (i.id === 'style') { S.style = v; store.set(); }
   if (i.id === 'bname') { snap(); bank().name = v.trim().slice(0, 40) || 'Bank'; render(); } if (i.id === 'bkey') { stop(); moveKey(v); render(); } if (i.id === 'libgroup') { S.libGroup = v; render(); } if (i.id === 'favname') { favOf(S.lib).name = v.trim().slice(0, 60) || 'My progression'; render(); } if (i.id === 'libkey') { if (typeof S.lib === 'number') S.libKey = v; else S.mineKey = v; stop(); render(); } if (i.id === 'tbank') { useBank(+v); render(); }
   if (i.id === 'labroot' && S.chord.notes.length > 1) { const b = identify(S.chord, K()).best; S.chord = clean(transpose(settle(S.chord, K()), parseNote(v) - b.root)); playOne(S.chord); render(); }
   if (i.id === 'restore' && i.files[0]) { try { const d = JSON.parse(await i.files[0].text()); snap(); const keep = { view: S.view }; if (!d.banks || !adopt({ ...d, ...keep })) throw 0; toast('Backup loaded'); render(); } catch (x) { toast('That file is not a backup from this app'); } i.value = ''; }
 });
-const route = () => { const h = location.hash.slice(1); if (VIEWS.some(v => v[0] === h)) { if (h !== S.view) { stop(); S.pick = null; } S.view = h; if (h === 'progressions') setKey(bank().key); } render('list'); scrollTo(0, 0); };
+const route = () => { const h = location.hash.slice(1); if (VIEWS.some(v => v[0] === h)) { if (h !== S.view) { stop(); S.pick = null; } S.vs = null; S.sn = null; S.view = h; if (h === 'progressions') setKey(bank().key); } render('list'); scrollTo(0, 0); };
 addEventListener('hashchange', route);
 const boot = d => { adopt(d && d.s ? d.s : store.get()); setKey(bank().key, S.scale); $('#sound').value = S.sound; $('#vol').value = S.vol; route(); };
 try { const H = window.claude && window.claude.hot; if (H && H.snapshot) H.snapshot(() => ({ s: S })); if (H && H.ready) H.ready(boot); else boot(H && H.data); } catch (e) { boot(); }
